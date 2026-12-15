@@ -79,7 +79,7 @@ export default async (request) => {
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${esc(canonical)}">
-<link rel="icon" href="/og-default.png">
+<link rel="icon" type="image/png" href="/logo.png">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="${siteName}">
 <meta property="og:title" content="${esc(story.title)}">
@@ -98,7 +98,7 @@ a{color:inherit;text-decoration:none}
 header{position:sticky;top:0;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);z-index:5}
 .nav{max-width:860px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;line-height:1.15}
-.brand img{width:38px;height:38px;border-radius:50%}
+.brand img{width:48px;height:48px;border-radius:50%}
 .brand small{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent2);font-weight:600}
 .btn{display:inline-block;padding:9px 18px;border-radius:999px;font-weight:700;font-size:14px;border:1px solid var(--line);background:#fff;color:var(--text);cursor:pointer;font-family:inherit}
 .btn.primary{background:var(--accent);border-color:var(--accent)}
@@ -108,6 +108,11 @@ h1{font-size:clamp(28px,5vw,44px);line-height:1.15;margin:14px 0 10px;font-weigh
 .meta{color:var(--muted);font-size:14px;margin-bottom:22px}
 .photo{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:16px;margin-bottom:24px;background:var(--panel)}
 .body p{font-size:18px;margin-bottom:1.1em}
+.reading{background:rgba(242,183,5,.2);border-radius:8px;box-shadow:0 0 0 6px rgba(242,183,5,.2)}
+.listen{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:14px 16px;margin:0 0 24px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.listen label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.listen select{font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text)}
+.listen .hint{flex-basis:100%}
 .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:28px 0;padding-top:20px;border-top:1px solid var(--line)}
 .hint{color:var(--muted);font-size:13px}
 .mh{font-size:20px;margin:34px 0 12px}
@@ -119,13 +124,21 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:30px 20px 50p
 </style>
 </head><body>
 <header><div class="nav">
-  <a class="brand" href="/"><img src="/og-default.png" alt=""><span>KU Radio<small>99.9 FM</small></span></a>
+  <a class="brand" href="/"><img src="/logo.png" alt="KU Radio 99.9 FM"><span>KU Radio<small>99.9 FM</small></span></a>
   <a class="btn primary" href="/">&#9654; Listen live</a>
 </div></header>
 <article>
   <span class="pill">${esc(story.category || "News")}</span>
   <h1>${esc(story.title)}</h1>
   <div class="meta">${esc(story.author || "KU Radio")} &middot; ${esc(fmtDate(story.date))}</div>
+  <div class="listen" id="listen">
+    <button class="btn primary" id="lPlay" type="button">&#9654; Listen to this story</button>
+    <button class="btn" id="lStop" type="button" hidden>&#9632; Stop</button>
+    <label>Read in <select id="lLang"><option value="en">English</option><option value="sw">Kiswahili (translated)</option></select></label>
+    <label>Speed <select id="lRate"><option value="0.85">Slow</option><option value="1" selected>Normal</option><option value="1.2">Fast</option></select></label>
+    <label>Translate page <select id="lTr"><option value="">Choose language</option><option value="sw">Kiswahili</option><option value="fr">Fran&ccedil;ais</option><option value="ar">&#1593;&#1585;&#1576;&#1610;</option><option value="so">Soomaali</option><option value="es">Espa&ntilde;ol</option></select></label>
+    <span class="hint" id="lNote"></span>
+  </div>
   ${hasPhoto ? `<img class="photo" src="${esc(img)}" alt="">` : ""}
   <div class="body">${paras}</div>
   <div class="actions">
@@ -143,6 +156,7 @@ document.getElementById("share").onclick=async function(){
   try{ await navigator.clipboard.writeText(u); document.getElementById("note").textContent="Link copied"; }catch(e){ window.prompt("Copy this link:",u); }
 };
 </script>
+<script src="/listen.js" defer></script>
 </body></html>`;
 
   return new Response(html, {
