@@ -197,7 +197,7 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
   <div class="tabs">
     <button class="btn small on" data-tab="tStories">Stories</button>
     <button class="btn small" data-tab="tShows">Recorded shows</button>
-    <button class="btn small" data-tab="tTime">Timetable</button>
+    <button class="btn small" data-tab="tTime">Schedule</button>
     <button class="btn small" data-tab="tRec">Recorder</button>
     <button class="btn small" data-tab="tTeam">Team</button>
     <button class="btn small" data-tab="tEvents">Events</button>
@@ -256,9 +256,9 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
       </div>
       <p class="hint">Times are East Africa Time. An end time earlier than the start means the show runs past midnight. Recorded shows start playing automatically at the start time.</p>
       <label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="slAuto" style="width:auto"> <span>Auto-record this live show into Recorded shows (needs the Recorder running)</span></label>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="submit" id="slSave">Add to timetable</button><button class="btn" type="button" id="slCancel" hidden>Cancel edit</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="submit" id="slSave">Add to schedule</button><button class="btn" type="button" id="slCancel" hidden>Cancel edit</button></div>
     </form>
-    <h3 style="margin:22px 0 4px">Timetable</h3>
+    <h3 style="margin:22px 0 4px">Programme Schedule</h3>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 10px"><button class="btn small" type="button" id="autoAllOn">Auto-record ALL live shows</button><button class="btn small" type="button" id="autoAllOff">Turn auto-record off for all</button></div>
     <div id="slList"></div>
   </div>
@@ -790,7 +790,7 @@ function tick(){
 }
 $('slDays').innerHTML=[1,2,3,4,5,6,0].map(d=>`<label><input type="checkbox" value="${d}"> ${DAYS[d]}</label>`).join('');
 $('slType').onchange=()=>{ $('slShowWrap').hidden=$('slType').value!=='rec'; };
-function clearSlotForm(){ $('slotForm').reset(); $('slId').value=''; $('slShowWrap').hidden=true; $('slSave').textContent='Add to timetable'; $('slCancel').hidden=true; }
+function clearSlotForm(){ $('slotForm').reset(); $('slId').value=''; $('slShowWrap').hidden=true; $('slSave').textContent='Add to schedule'; $('slCancel').hidden=true; }
 $('slCancel').onclick=clearSlotForm;
 $('slotForm').onsubmit=e=>{
   e.preventDefault();
@@ -812,7 +812,7 @@ $('slList').onclick=e=>{
     $('slStart').value=x.start; $('slEnd').value=x.end; $('slAuto').checked=!!x.autoRec;
     $('slSave').textContent='Save changes'; $('slCancel').hidden=false; $('slotForm').scrollIntoView({behavior:'smooth'}); return; }
   if(au){ const x=data.slots.find(v=>v.id===au.dataset.autosl); if(!x) return; x.autoRec=!x.autoRec; save(); renderAdmin(); renderRecNext(); return; }
-  if(d && confirm('Remove this from the timetable?')){ data.slots=data.slots.filter(x=>x.id!==d.dataset.delsl); save(); renderAdmin(); renderRecNext(); tick(); }
+  if(d && confirm('Remove this programme from the schedule?')){ data.slots=data.slots.filter(x=>x.id!==d.dataset.delsl); save(); renderAdmin(); renderRecNext(); tick(); }
 };
 function setAutoAll(on){ let n=0; data.slots.forEach(x=>{ if(x.type!=='rec' && !!x.autoRec!==on){ x.autoRec=on; n++; } }); save(); renderAdmin(); renderRecNext(); alert(on?('Auto-record is now ON for all '+data.slots.filter(x=>x.type!=='rec').length+' live shows. Start the Recorder tab and keep this page open.'):'Auto-record turned off for all shows.'); }
 $('autoAllOn').onclick=()=>setAutoAll(true);
