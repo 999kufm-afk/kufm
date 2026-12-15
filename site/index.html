@@ -189,6 +189,25 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
 .footsoc{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .footsoc a,.socials a{display:inline-block;padding:7px 14px;border:1px solid var(--line);border-radius:999px;font-size:13px;background:#fff;color:var(--text)}
 .footsoc a:hover,.socials a:hover{border-color:var(--accent)}
+
+/* story back arrow + mini player */
+.sheet .back{display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:7px 14px 7px 10px;font:inherit;font-size:14px;font-weight:700;color:var(--text);cursor:pointer;margin:0 0 12px}
+.sheet .back:hover{background:var(--panel2)}
+.sheet{margin-bottom:110px}
+.mini{position:fixed;left:0;right:0;bottom:0;z-index:80;background:rgba(20,23,42,.96);color:#fff;border-top:1px solid rgba(255,255,255,.12);box-shadow:0 -8px 30px rgba(0,0,0,.25);padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));transform:translateY(110%);transition:transform .25s ease;display:flex;align-items:center;gap:12px}
+.mini.show{transform:none}
+.mini .mbtn{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--accent);color:#1a1a1a;font-size:18px;font-weight:800;cursor:pointer;display:grid;place-items:center}
+.mini .mtxt{min-width:0;flex:1;line-height:1.25}
+.mini .mtxt b{display:flex;align-items:center;gap:7px;font-size:13px;letter-spacing:.04em}
+.mini .mtxt span{display:block;font-size:12px;color:#c9cde0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .mdot{width:8px;height:8px;border-radius:50%;background:#e53935;flex:none}
+.mini.off .mdot{background:#888;animation:none}
+.mini .mvol{flex:none;display:flex;align-items:center;gap:8px;font-size:18px}
+.mini .mvol input{width:110px;accent-color:#f2b705;padding:0;border:0;background:transparent}
+.mini .mmute{background:none;border:0;color:#fff;font-size:18px;cursor:pointer;padding:4px}
+@media(max-width:560px){.mini .mvol input{width:80px}.mini{gap:9px;padding-left:10px;padding-right:10px}}
+body.hasmini .toTop{bottom:90px}
+body.hasmini footer{padding-bottom:90px}
 </style>
 </head>
 <body>
@@ -435,7 +454,8 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
 
 <!-- Story reader -->
 <div class="modal" id="storyModal"><div class="sheet">
-  <button class="x" data-close>&times;</button>
+  <button class="back" id="sBack" type="button" aria-label="Back to stories">&#8592; Back</button>
+  <button class="x" data-close aria-label="Close">&times;</button>
   <div class="pill" id="sCat"></div>
   <h2 id="sTitle" style="margin-top:4px"></h2>
   <div class="meta" id="sMeta"></div>
@@ -443,6 +463,14 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
   <div class="story-body" id="sBody"></div>
   <div style="margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn small" id="sShare" type="button">Share this story</button><span class="hint" id="sShareNote"></span></div>
 </div></div>
+
+
+<!-- Mini player: keeps the radio controls at the bottom while reading stories -->
+<div class="mini off" id="mini" role="region" aria-label="KU Radio player">
+  <button class="mbtn" id="miniBtn" type="button" aria-label="Play or pause live radio">&#9654;</button>
+  <div class="mtxt"><b><i class="mdot"></i><span style="color:#fff;font-size:13px">KU RADIO 99.9 FM</span></b><span id="miniNp">Live stream</span></div>
+  <div class="mvol"><button class="mmute" id="miniMute" type="button" aria-label="Mute or unmute">&#128266;</button><input id="miniVol" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume"></div>
+</div>
 
 <script src="config.js"></script>
 <script src="backend.js"></script>
@@ -588,8 +616,9 @@ function scheduleRetry(){
 function armUnmute(){
   if(unmuteArmed) return; unmuteArmed=true;
   const go=e=>{
-    if(e.target&&e.target.closest&&e.target.closest('#playBtn,#heroPlay')) return;
-    audio.muted=false; if(live) status.textContent='Live now';
+    if(e.target&&e.target.closest&&e.target.closest('#playBtn,#heroPlay,#mini,#vol')) return;
+    if(!live) return; /* paused by the listener: stay quiet */
+    audio.muted=false; status.textContent='Live now';
     ['pointerdown','keydown','touchstart'].forEach(t=>document.removeEventListener(t,go,true)); unmuteArmed=false;
   };
   ['pointerdown','keydown','touchstart'].forEach(t=>document.addEventListener(t,go,true));
@@ -683,6 +712,16 @@ function renderStories(){
 })();
 const storyPath=s=>'/story/'+encodeURIComponent((s&&s.slug)||(s&&s.id))+'/';
 function storyLink(id){ const st=data.stories.find(x=>x.id===id)||{id}; return /^https?:$/.test(location.protocol) ? location.origin+storyPath(st) : location.href.split('#')[0]+'#story='+encodeURIComponent(id); }
+let storyPushed=false, miniReady=false;
+function closeStory(){
+  const m=$('storyModal'); if(!m.classList.contains('on')) return;
+  m.classList.remove('on'); document.body.style.overflow='';
+  if(/^#story=/.test(location.hash)){
+    if(storyPushed){ storyPushed=false; history.back(); }
+    else history.replaceState(null,'',location.pathname+location.search);
+  }
+  syncMini();
+}
 function openStory(id,updateUrl){
   const s=data.stories.find(x=>x.id===id); if(!s) return false;
   $('sCat').textContent=s.category; $('sTitle').textContent=s.title;
@@ -696,14 +735,16 @@ function openStory(id,updateUrl){
     try{ await navigator.clipboard.writeText(url); $('sShareNote').textContent='Link copied'; }
     catch(e){ window.prompt('Copy this link:',url); }
   };
-  $('storyModal').classList.add('on');
-  if(updateUrl) history.replaceState(null,'','#story='+encodeURIComponent(s.id));
+  $('storyModal').classList.add('on'); $('storyModal').scrollTop=0;
+  document.body.style.overflow='hidden';
+  if(updateUrl){ try{ history.pushState({story:s.id},'','#story='+encodeURIComponent(s.id)); storyPushed=true; }catch(e){ location.hash='story='+encodeURIComponent(s.id); } }
+  syncMini();
   return true;
 }
 $('storyGrid').onclick=e=>{
   const a=e.target.closest('[data-story]'); if(!a) return;
-  if(/^https?:$/.test(location.protocol)) return; /* hosted: follow the link to the full story page */
-  e.preventDefault();
+  if(e.metaKey||e.ctrlKey||e.shiftKey||e.button===1) return; /* let people open in a new tab */
+  e.preventDefault(); /* open in the page so the radio keeps playing */
   openStory(a.dataset.story,true);
 };
 /* open a story straight from a shared link: yoursite/#story=ID */
@@ -712,7 +753,7 @@ function routeStory(){
   let id; try{ id=decodeURIComponent(m[1]); }catch(e){ return; }
   openStory(id,false);
 }
-window.addEventListener('hashchange',routeStory);
+window.addEventListener('hashchange',()=>{ if(/^#story=/.test(location.hash)) routeStory(); else if($('storyModal').classList.contains('on')){ $('storyModal').classList.remove('on'); document.body.style.overflow=''; storyPushed=false; syncMini(); } });
 new MutationObserver(()=>{ if(!$('storyModal').classList.contains('on') && /^#story=/.test(location.hash)) history.replaceState(null,'',location.pathname+location.search); })
   .observe($('storyModal'),{attributes:true,attributeFilter:['class']});
 
@@ -742,8 +783,10 @@ $('recList').onclick=async e=>{
 };
 
 /* ---------- modals ---------- */
-document.querySelectorAll('[data-close]').forEach(x=>x.onclick=()=>x.closest('.modal').classList.remove('on'));
-document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{ if(e.target===m) m.classList.remove('on'); }));
+document.querySelectorAll('[data-close]').forEach(x=>x.onclick=()=>{ const m=x.closest('.modal'); if(m.id==='storyModal') closeStory(); else m.classList.remove('on'); });
+document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{ if(e.target===m){ if(m.id==='storyModal') closeStory(); else m.classList.remove('on'); } }));
+$('sBack').onclick=closeStory;
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeStory(); });
 
 /* ---------- admin ---------- */
 function openAdmin(){ $('gate').hidden=true; renderAdmin(); $('adminModal').classList.add('on'); }
@@ -1125,8 +1168,50 @@ async function loadRemote(){
   }catch(e){}
 }
 loadRemote();
+
+/* ---------- mini player (bottom bar) ---------- */
+const mini=$('mini'), miniBtn=$('miniBtn'), miniVol=$('miniVol'), miniMute=$('miniMute'), miniNp=$('miniNp');
+let playerVisible=true; miniReady=true;
+function syncMini(){
+  if(!miniReady) return;
+  const reading=$('storyModal').classList.contains('on');
+  const active=live||wantLive||softPaused;
+  const showIt=(reading||!playerVisible) && (active||reading);
+  mini.classList.toggle('show',showIt); document.body.classList.toggle('hasmini',showIt);
+  mini.classList.toggle('off',!live);
+  miniBtn.innerHTML=live?'&#10074;&#10074;':'&#9654;';
+  miniNp.textContent=$('np').textContent||'Live stream';
+  miniMute.innerHTML=(audio.muted||audio.volume===0)?'&#128263;':(audio.volume<0.5?'&#128265;':'&#128266;');
+}
+if('IntersectionObserver' in window){
+  new IntersectionObserver(es=>{ playerVisible=es[0].isIntersecting; syncMini(); },{threshold:0.2}).observe(player);
+}
+miniBtn.onclick=toggleLive;
+miniVol.value=vol.value;
+function setVol(v){ audio.volume=v; vol.value=v; miniVol.value=v; if(v>0&&audio.muted&&live){ audio.muted=false; status.textContent='Live now'; } syncMini(); }
+vol.addEventListener('input',()=>setVol(vol.value));
+miniVol.addEventListener('input',()=>setVol(miniVol.value));
+let lastVol=0.8;
+miniMute.onclick=()=>{
+  if(audio.muted||audio.volume===0){ audio.muted=false; setVol(lastVol>0?lastVol:0.8); }
+  else { lastVol=audio.volume; audio.muted=true; syncMini(); }
+};
+['play','pause','playing','volumechange','emptied'].forEach(ev=>audio.addEventListener(ev,syncMini));
+new MutationObserver(syncMini).observe($('np'),{childList:true,characterData:true,subtree:true});
+setInterval(syncMini,1000);
+/* media keys / lock screen controls so it keeps feeling like a radio in the background */
+if('mediaSession' in navigator){
+  try{
+    navigator.mediaSession.metadata=new MediaMetadata({title:'KU Radio 99.9 FM',artist:'The Sound of Campus',artwork:[{src:'/logo.png',sizes:'512x512',type:'image/png'}]});
+    navigator.mediaSession.setActionHandler('play',()=>{ if(!live) toggleLive(); });
+    navigator.mediaSession.setActionHandler('pause',()=>{ if(live) toggleLive(); });
+  }catch(e){}
+}
 // go live automatically when the page opens
 wantLive=true; startStation();
+syncMini();
+/* browsers block sound until the first touch: the stream starts muted, the first tap/scroll/key anywhere turns the sound on */
+armUnmute();
 </script>
 </body>
 </html>
