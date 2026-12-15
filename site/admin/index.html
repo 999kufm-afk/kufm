@@ -187,7 +187,7 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
   <p class="sub" id="gateSub">Enter the staff PIN to manage the website.</p>
   <form id="gateForm"><input id="gateEmail" type="email" placeholder="Staff email" autocomplete="username" autocapitalize="off" spellcheck="false" hidden>
   <input id="gatePin" type="password" placeholder="Staff PIN" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" required>
-  <button class="btn primary" type="submit">Enter</button><p class="hint" id="gateNote"></p></form>
+  <button class="btn primary" type="submit">Enter</button> <button class="btn" type="button" id="gateCode" hidden>Email me a code</button><p class="hint" id="gateNote"></p></form>
 </div>
 <!-- Admin -->
 <div class="modal" id="adminModal"><div class="sheet">
@@ -195,15 +195,16 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
   <h2>Staff dashboard</h2>
   <p class="hint" id="syncMsg" style="margin:-6px 0 12px"></p>
   <div class="tabs">
-    <button class="btn small on" data-tab="tStories">Stories</button>
-    <button class="btn small" data-tab="tShows">Recorded shows</button>
-    <button class="btn small" data-tab="tTime">Schedule</button>
-    <button class="btn small" data-tab="tRec">Recorder</button>
-    <button class="btn small" data-tab="tTeam">Team</button>
-    <button class="btn small" data-tab="tEvents">Events</button>
-    <button class="btn small" data-tab="tReq">Requests</button>
-    <button class="btn small" data-tab="tSettings">Social &amp; live video</button>
-    <button class="btn small" data-tab="tBackup">Backup</button>
+    <button class="btn small on" data-tab="tStories" data-roles="admin,editor">Stories</button>
+    <button class="btn small" data-tab="tShows" data-roles="admin">Recorded shows</button>
+    <button class="btn small" data-tab="tTime" data-roles="admin">Schedule</button>
+    <button class="btn small" data-tab="tRec" data-roles="admin,host,producer">Recorder</button>
+    <button class="btn small" data-tab="tTeam" data-roles="admin,editor">Team</button>
+    <button class="btn small" data-tab="tEvents" data-roles="admin,editor">Events</button>
+    <button class="btn small" data-tab="tReq" data-roles="admin,host,producer">Requests <span id="rqBadge"></span></button>
+    <button class="btn small" data-tab="tSettings" data-roles="admin">Social &amp; live video</button>
+    <button class="btn small" data-tab="tAccess" data-roles="admin">Staff access</button>
+    <button class="btn small" data-tab="tBackup" data-roles="admin">Backup</button>
   </div>
 
   <div id="tStories" class="tab">
@@ -303,8 +304,19 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
   </div>
 
   <div id="tReq" class="tab" hidden>
-    <p class="hint">Requests sent from the website on this browser.</p>
+    <p class="hint">Listener requests are filed by show. You can read them and mark them as seen or used on air, but they can never be deleted. This list refreshes by itself.</p>
     <div id="rqList"></div>
+  </div>
+
+  <div id="tAccess" class="tab" hidden>
+    <p class="hint" style="margin-bottom:10px"><b>Admin</b>: everything. <b>Host</b>: requests, show notes, recording. <b>Producer</b>: same as host, to help run the show. <b>Editor</b>: stories, events and team page. Each person signs in on this page with their email ("Email me a code").</p>
+    <form id="accForm" style="max-width:none">
+      <div class="two"><label class="f">Email<input id="acEmail" type="email" required placeholder="name@example.com"></label><label class="f">Name<input id="acName" placeholder="Their name"></label></div>
+      <label class="f">Role<select id="acRole"><option value="host">Host</option><option value="producer">Producer</option><option value="editor">Editor</option><option value="admin">Admin</option></select></label>
+      <div><button class="btn primary" type="submit">Add person</button> <span class="hint" id="acNote"></span></div>
+    </form>
+    <h3 style="margin:22px 0 4px">People with access</h3>
+    <div id="acList"></div>
   </div>
 
   <div id="tSettings" class="tab" hidden>
@@ -474,11 +486,11 @@ async function pushAll(){
   let ok=true;
   try{
     const ids=new Set(data.stories.map(s=>s.id));
+    if(canStories()){
     for(const s of data.stories){ const n=KUDB.normStory(s), j=J(n); if(snap.stories[s.id]!==j){ await KUDB.upsertStory(n); snap.stories[s.id]=j; } }
     for(const id of Object.keys(snap.stories)) if(!ids.has(id)){ await KUDB.deleteStory(id); delete snap.stories[id]; }
-    for(const k of SYNC_KEYS){ const v=contentOf(k); if(v===undefined) continue; const j=J(v); if(snap.content[k]!==j){ await KUDB.setContent(k,v); snap.content[k]=j; } }
-    const rids=new Set(data.requests.map(r=>r.id));
-    for(const id of [...snap.requests]) if(!rids.has(id)){ await KUDB.deleteRequest(id); snap.requests.delete(id); }
+    }
+    for(const k of SYNC_KEYS){ if(!canKey(k)) continue; const v=contentOf(k); if(v===undefined) continue; const j=J(v); if(snap.content[k]!==j){ await KUDB.setContent(k,v); snap.content[k]=j; } }
     setSyncMsg('Saved online at '+new Date().toLocaleTimeString('en-KE',{hour:'2-digit',minute:'2-digit'})+'. Visitors can see it now.');
   }catch(e){
     ok=false; setSyncMsg('Could not save online: '+(e.message||e)+' Retrying shortly. Keep this page open.',true);
@@ -614,13 +626,23 @@ document.querySelectorAll('[data-close]').forEach(x=>x.onclick=()=>x.closest('.m
 document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{ if(e.target===m) m.classList.remove('on'); }));
 
 /* ---------- admin ---------- */
-function openAdmin(){ $('gate').hidden=true; renderAdmin(); $('adminModal').classList.add('on'); }
+let MY_ROLE='admin';
+const ROLE_KEYS={admin:null,editor:['events','team'],host:[],producer:[]};
+const canKey=k=>{ const a=ROLE_KEYS[MY_ROLE]; return a===null||(a||[]).includes(k); };
+const canStories=()=>MY_ROLE==='admin'||MY_ROLE==='editor';
+function applyRole(){
+  let first=null;
+  document.querySelectorAll('[data-tab][data-roles]').forEach(b=>{ const ok=b.dataset.roles.split(',').includes(MY_ROLE); b.hidden=!ok; if(ok&&!first) first=b; });
+  const on=document.querySelector('[data-tab].on:not([hidden])'); if(!on&&first) first.click();
+}
+function openAdmin(){ $('gate').hidden=true; renderAdmin(); applyRole(); $('adminModal').classList.add('on'); }
 async function enterAdmin(){
   $('gateNote').textContent='Loading...';
   try{
     if(!(await KUDB.isStaff())){ await KUDB.signOut(); $('gate').hidden=false; $('gateNote').textContent='This account is not on the staff list. Ask the site admin to add your email.'; return; }
+    MY_ROLE=(await KUDB.myRole())||'admin';
     await pullAll();
-    setSyncMsg('Connected as '+KUDB.email()+'. Changes publish to the live site automatically.');
+    setSyncMsg('Connected as '+KUDB.email()+' ('+MY_ROLE+'). Changes publish to the live site automatically.');
   }catch(err){ $('gate').hidden=false; $('gateNote').textContent='Could not load: '+(err.message||err); return; }
   openAdmin();
 }
@@ -628,10 +650,16 @@ if(USE_DB){
   $('gateSub').textContent='Sign in with your staff email and password.';
   $('gateEmail').hidden=false; $('gateEmail').required=true; $('gatePin').placeholder='Password'; $('gatePin').autocomplete='current-password';
 }
+let codeMode=false;
+if(USE_DB){ $('gateCode').hidden=false; $('gateCode').onclick=async()=>{
+  const em=$('gateEmail').value.trim(); if(!em){ $('gateNote').textContent='Type your staff email first.'; return; }
+  $('gateNote').textContent='Sending...';
+  try{ await KUDB.sendCode(em); codeMode=true; $('gatePin').placeholder='Code from your email'; $('gatePin').autocomplete='one-time-code'; $('gatePin').value=''; $('gatePin').focus(); $('gateNote').textContent='Code sent to '+em+'. Type it above and press Enter.'; }
+  catch(err){ $('gateNote').textContent=err.message||'Could not send the code.'; } }; }
 $('gateForm').onsubmit=async e=>{ e.preventDefault();
   if(USE_DB){
     $('gateNote').textContent='Signing in...';
-    try{ await KUDB.signIn($('gateEmail').value.trim(),$('gatePin').value); }catch(err){ $('gateNote').textContent=err.message||'Sign-in failed'; return; }
+    try{ if(codeMode) await KUDB.verifyCode($('gateEmail').value.trim(),$('gatePin').value); else await KUDB.signIn($('gateEmail').value.trim(),$('gatePin').value); }catch(err){ $('gateNote').textContent=err.message||'Sign-in failed'; return; }
     $('gatePin').value=''; await enterAdmin(); return;
   }
   if($('gatePin').value.trim().toLowerCase()!==ADMIN_PIN.toLowerCase()){ $('gateNote').textContent='Wrong PIN'; return; }
@@ -644,7 +672,8 @@ if(IS_ADMIN){
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('.tab').forEach(t=>t.hidden=(t.id!==b.dataset.tab));
-  if(b.dataset.tab==='tReq'&&USE_DB&&syncReady) KUDB.listRequests().then(r=>{ data.requests=r; snap.requests=new Set(r.map(x=>x.id)); renderAdmin(); }).catch(()=>{});
+  if(b.dataset.tab==='tAccess') loadAccess();
+  if(b.dataset.tab==='tReq') refreshRequests();
 });
 function renderAdmin(){
   $('stList').innerHTML = data.stories.map(s=>`<div class="row"><span>${esc(s.title)}</span><span><button class="btn small" data-cplink="${s.id}">Copy link</button> <button class="btn small" data-edit="${s.id}">Edit</button> <button class="btn small danger" data-delst="${s.id}">Delete</button></span></div>`).join('') || '<p class="hint">None yet.</p>';
@@ -914,14 +943,62 @@ $('tmList').onclick=e=>{ const d=e.target.closest('[data-deltm]'); if(!d||!confi
   data.team=data.team.filter(x=>x.id!==d.dataset.deltm); save(); renderTeam(); renderAdmin(); };
 $('evList').onclick=e=>{ const d=e.target.closest('[data-delev]'); if(!d||!confirm('Delete this event?')) return;
   data.events=data.events.filter(x=>x.id!==d.dataset.delev); save(); renderEvents(); renderAdmin(); };
-$('rqList').onclick=e=>{ const d=e.target.closest('[data-delrq]'); if(!d) return;
-  data.requests=data.requests.filter(x=>x.id!==d.dataset.delrq); save(); renderAdmin(); };
+/* requests: one folder per show (and per air date); read-only apart from the New/Seen/Used mark */
+const fmtD=d=>{ try{ return new Date(d+(String(d).length===10?'T00:00:00':'')).toLocaleDateString('en-KE',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'Africa/Nairobi'}); }catch(e){ return d||''; } };
+const fmtT=d=>{ try{ return new Date(d).toLocaleTimeString('en-KE',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Nairobi'}); }catch(e){ return ''; } };
+const rqOpen={};
+function renderRequests(){
+  const list=$('rqList'); if(!list) return;
+  const n=nowNbo(), cur=(data.slots||[]).find(x=>x.start&&x.end&&slotActive(x,n));
+  const curKey=cur?cur.id+'|'+occDate(cur,n):'';
+  const groups={};
+  (data.requests||[]).forEach(r=>{ const k=r.slot_id?(r.slot_id+'|'+(r.show_date||'')):'general'; (groups[k]=groups[k]||{key:k,title:r.slot_id?(r.show_title||'Show'):'General (no show on air)',date:r.slot_id?(r.show_date||''):'',items:[]}).items.push(r); });
+  const gs=Object.values(groups).sort((a,b)=>(a.key===curKey?-1:b.key===curKey?1:0)||String(b.items[0].date).localeCompare(String(a.items[0].date)));
+  const newTotal=(data.requests||[]).filter(r=>(r.status||'new')==='new').length;
+  $('rqBadge').textContent=newTotal?'('+newTotal+')':'';
+  list.innerHTML=gs.map(g=>{
+    const nw=g.items.filter(r=>(r.status||'new')==='new').length, live=g.key===curKey;
+    const open=rqOpen[g.key]!==undefined?rqOpen[g.key]:(live||nw>0);
+    return `<details data-g="${esc(g.key)}" ${open?'open':''} style="border:1px solid #e3e3e3;border-radius:12px;margin:0 0 10px;padding:0 12px;background:#fff">
+      <summary style="cursor:pointer;padding:12px 0;font-weight:600">${live?'<span style="color:#d62b2b">&#9679; ON AIR</span> ':''}${esc(g.title)}${g.date?' &middot; '+esc(fmtD(g.date)):''} <span class="hint" style="font-weight:400">${g.items.length} request${g.items.length>1?'s':''}${nw?' &middot; <b>'+nw+' new</b>':''}</span></summary>
+      ${g.items.map(r=>{ const st=r.status||'new'; return `<div class="row" style="align-items:flex-start;gap:10px"><span style="white-space:normal"><b>${esc(r.type)}</b> from ${esc(r.name)} <span class="hint">${esc(fmtT(r.date))}</span> ${st==='new'?'<b style="color:#d62b2b">NEW</b>':st==='used'?'<b style="color:#1a8a3a">USED ON AIR</b>':'<span class="hint">seen</span>'}<br>${esc(r.msg)}</span><span style="white-space:nowrap">${st!=='seen'?`<button class="btn small" data-rqst="${r.id}" data-to="seen">Seen</button> `:''}${st!=='used'?`<button class="btn small" data-rqst="${r.id}" data-to="used">Used on air</button>`:''}</span></div>`; }).join('')}
+    </details>`; }).join('')||'<p class="hint">No requests yet.</p>';
+}
+$('rqList').addEventListener('toggle',e=>{ const d=e.target.closest&&e.target.closest('details[data-g]'); if(d) rqOpen[d.dataset.g]=d.open; },true);
+$('rqList').onclick=async e=>{ const b=e.target.closest('[data-rqst]'); if(!b) return;
+  const r=data.requests.find(x=>x.id===b.dataset.rqst); if(!r) return; const to=b.dataset.to, old=r.status;
+  r.status=to; renderRequests();
+  if(USE_DB){ try{ await KUDB.setRequestStatus(r.id,to); }catch(err){ r.status=old; renderRequests(); alert('Could not update: '+(err.message||err)); } }
+  else save(); };
+async function refreshRequests(){
+  if(!USE_DB||!syncReady||!['admin','host','producer'].includes(MY_ROLE)) { renderRequests(); return; }
+  try{ data.requests=await KUDB.listRequests(); }catch(e){}
+  renderRequests();
+}
+setInterval(()=>{ if($('adminModal').classList.contains('on')) refreshRequests(); },20000);
+
+/* staff access (admin only) */
+async function loadAccess(){
+  if(!USE_DB){ $('acList').innerHTML='<p class="hint">Staff access needs the online backend.</p>'; return; }
+  try{
+    const rows=await KUDB.listStaff(), me=KUDB.email().toLowerCase();
+    $('acList').innerHTML=rows.map(p=>`<div class="row"><span>${esc(p.name||p.email)}<br><span class="hint">${esc(p.email)}</span></span><span style="white-space:nowrap"><select data-acrole="${esc(p.email)}">${['admin','host','producer','editor'].map(r=>`<option value="${r}" ${p.role===r?'selected':''}>${r[0].toUpperCase()+r.slice(1)}</option>`).join('')}</select> ${p.email.toLowerCase()===me?'':`<button class="btn small danger" data-acdel="${esc(p.email)}">Remove</button>`}</span></div>`).join('')||'<p class="hint">Nobody yet.</p>';
+  }catch(err){ $('acList').innerHTML='<p class="hint">Could not load: '+esc(err.message||err)+' (run supabase/step1-roles-and-requests.sql first).</p>'; }
+}
+$('accForm').onsubmit=async e=>{ e.preventDefault(); $('acNote').textContent='Adding...';
+  try{ await KUDB.addStaff($('acEmail').value,$('acName').value.trim(),$('acRole').value); $('accForm').reset(); $('acNote').textContent='Added. They can now sign in with "Email me a code".'; loadAccess(); }
+  catch(err){ $('acNote').textContent=err.message||'Could not add.'; } };
+$('acList').onchange=async e=>{ const s=e.target.closest('[data-acrole]'); if(!s) return;
+  if(s.dataset.acrole.toLowerCase()===KUDB.email().toLowerCase()&&s.value!=='admin'&&!confirm('Change your own role? You may lose access to this tab.')){ loadAccess(); return; }
+  try{ await KUDB.setStaffRole(s.dataset.acrole,s.value); }catch(err){ alert(err.message||err); } loadAccess(); };
+$('acList').onclick=async e=>{ const d=e.target.closest('[data-acdel]'); if(!d||!confirm('Remove '+d.dataset.acdel+' from staff?')) return;
+  try{ await KUDB.removeStaff(d.dataset.acdel); }catch(err){ alert(err.message||err); } loadAccess(); };
 const _ra2=renderAdmin;
 renderAdmin=function(){
   _ra2();
   $('tmList').innerHTML=data.team.map(t=>`<div class="row"><span>${esc(t.name)} · ${esc(t.role)}</span><button class="btn small danger" data-deltm="${t.id}">Delete</button></div>`).join('')||'<p class="hint">None yet.</p>';
   $('evList').innerHTML=[...data.events].sort((a,b)=>a.date.localeCompare(b.date)).map(x=>`<div class="row"><span>${esc(x.date)} · ${esc(x.title)}</span><button class="btn small danger" data-delev="${x.id}">Delete</button></div>`).join('')||'<p class="hint">None yet.</p>';
-  $('rqList').innerHTML=[...data.requests].reverse().map(r=>`<div class="row" style="align-items:flex-start"><span style="white-space:normal"><b>${esc(r.type)}</b> from ${esc(r.name)}<br>${esc(r.msg)}</span><button class="btn small danger" data-delrq="${r.id}">Clear</button></div>`).join('')||'<p class="hint">No requests yet.</p>';
+  renderRequests();
 };
 
 /* ---------- auto recorder ---------- */
