@@ -76,6 +76,9 @@
       title: t.title, host: t.host || '', started_at: t.start, ended_at: new Date(start.getTime() + t.duration * 1000).toISOString(),
       url: BASE + '/storage/v1/object/public/show-audio/' + file, tag: 'manual', size_bytes: blob.size, duration_sec: t.duration, status: 'ready' } });
   }
+  const saveHostActivity = row => rest('host_activity?on_conflict=id', { method: 'POST', auth: true, prefer: MERGE, body: row });
+  const getHostActivity = id => rest('host_activity?select=*&id=eq.' + encodeURIComponent(id), { auth: true });
+  const listHostActivity = () => rest('host_activity?select=*&order=updated_at.desc&limit=200', { auth: true });
   const listRecordingNow = () => rest('recordings?select=title&status=eq.recording', { auth: true });
   const isStaff = async () => (await rest('rpc/is_staff', { method: 'POST', auth: true, body: {} })) === true;
   const upsertStory = s => rest('stories?on_conflict=id', { method: 'POST', auth: true, prefer: MERGE, body: normStory(s) });
@@ -160,5 +163,5 @@
     } catch (e) {}
   })();
 
-  window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, createStaffLogin, setStaffPassword, setStaffRole, removeStaff, uploadImage, getShowNotes, saveShowNote, publishRecording, listRecordingNow };
+  window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, createStaffLogin, setStaffPassword, setStaffRole, removeStaff, uploadImage, getShowNotes, saveShowNote, publishRecording, listRecordingNow, saveHostActivity, getHostActivity, listHostActivity };
 })();
