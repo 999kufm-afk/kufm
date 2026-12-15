@@ -196,7 +196,8 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
   <h2>Staff dashboard</h2>
   <p class="hint" id="syncMsg" style="margin:-6px 0 12px"></p>
   <div class="tabs">
-    <button class="btn small on" data-tab="tStories" data-roles="admin,editor">Stories</button>
+    <button class="btn small on" data-tab="tLive" data-roles="admin,host,producer">On air</button>
+    <button class="btn small" data-tab="tStories" data-roles="admin,editor">Stories</button>
     <button class="btn small" data-tab="tShows" data-roles="admin">Recorded shows</button>
     <button class="btn small" data-tab="tTime" data-roles="admin">Schedule</button>
     <button class="btn small" data-tab="tNotes" data-roles="admin,host,producer">Show notes</button>
@@ -209,7 +210,16 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
     <button class="btn small" data-tab="tBackup" data-roles="admin">Backup</button>
   </div>
 
-  <div id="tStories" class="tab">
+  <div id="tLive" class="tab">
+    <div class="onair" id="odNow"></div>
+    <h3 style="margin:14px 0 4px">Show notes <button class="btn small" type="button" id="odEdit">Edit</button></h3><div id="odNotes"></div>
+    <h3 style="margin:18px 0 4px">Recording</h3>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="button" id="odToggle">Start recording</button><span id="odRec"></span></div>
+    <p class="hint" id="odServer"></p>
+    <h3 style="margin:18px 0 4px">Requests for this show</h3><div id="odReq"></div>
+  </div>
+
+  <div id="tStories" class="tab" hidden>
     <form id="storyForm" style="max-width:none">
       <input type="hidden" id="stId">
       <label class="f">Title<input id="stTitle" required></label>
@@ -282,6 +292,14 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
   </div>
 
   <div id="tRec" class="tab" hidden>
+    <h3 style="margin:0 0 4px">Record now</h3>
+    <p class="hint">Records silently in the background. Nothing is played through the speakers or sent on air. For the studio input, pick the device under "Input device" below.</p>
+    <div class="two"><label class="f">Title (optional)<input id="mnTitle" placeholder="Uses the current show name"></label>
+      <label class="f">Record from<select id="mnSource"><option value="stream">The live stream</option><option value="mic">Studio input (mixer or microphone)</option></select></label></div>
+    <button class="btn primary" type="button" id="mnToggle">Start recording</button>
+    <div class="onair" id="mnStatus" style="margin:10px 0"></div>
+    <h3 style="margin:14px 0 4px">Recordings on this computer</h3><div id="mnList"></div>
+    <h3 style="margin:22px 0 4px">Timetable recorder</h3>
     <p class="hint" style="margin-bottom:10px;padding:10px 12px;border-radius:10px;background:#fff7d6"><b>Recording now runs by itself on the server</b> (GitHub), even when nobody has this page open. Shows with Auto-record on in the timetable are recorded from start to end and appear in Recorded shows within minutes of finishing. This browser recorder below is only a backup.</p>
     <p class="sub" style="margin-bottom:12px">The Recorder cuts each live show for you. When a timetable show marked <b>Auto-record</b> starts, it begins recording, and when the show ends it stops, saves the file and adds it to <b>Recorded shows</b>.</p>
     <div class="two">
@@ -1211,5 +1229,6 @@ loadRemote();
 // go live automatically when the page opens
 // (the staff dashboard does not auto-play the live stream)
 </script>
+<script src="../studio.js"></script>
 </body>
 </html>
