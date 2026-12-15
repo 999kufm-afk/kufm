@@ -209,6 +209,13 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
 body.hasmini .toTop{bottom:90px}
 body.hasmini footer{padding-bottom:90px}
 
+/* story listen box */
+#storyModal .listen{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:14px 16px;margin:6px 0 20px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+#storyModal .listen label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+#storyModal .listen select{font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text)}
+#storyModal .listen .hint{flex-basis:100%}
+#storyModal .listen .btn{padding:9px 18px}
+.reading{background:rgba(242,183,5,.2);border-radius:8px;box-shadow:0 0 0 6px rgba(242,183,5,.2)}
 /* story = full page */
 #storyModal{background:#fff;padding:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
 #storyModal .sheet{max-width:none;margin:0;border:0;border-radius:0;padding:0 0 130px;min-height:100%}
@@ -480,6 +487,14 @@ body.hasmini footer{padding-bottom:90px}
     <div class="pill" id="sCat"></div>
     <h2 id="sTitle"></h2>
     <div class="meta" id="sMeta"></div>
+    <div class="listen" id="listen">
+      <button class="btn primary" id="lPlay" type="button">&#9654; Listen to this story</button>
+      <button class="btn" id="lStop" type="button" hidden>&#9632; Stop</button>
+      <label>Read in <select id="lLang"><option value="en">English</option><option value="sw">Kiswahili (translated)</option></select></label>
+      <label>Speed <select id="lRate"><option value="0.85">Slow</option><option value="1" selected>Normal</option><option value="1.2">Fast</option></select></label>
+      <label>Translate page <select id="lTr"><option value="">Choose language</option><option value="sw">Kiswahili</option><option value="fr">Fran&ccedil;ais</option><option value="ar">&#1593;&#1585;&#1576;&#1610;</option><option value="so">Soomaali</option><option value="es">Espa&ntilde;ol</option></select></label>
+      <span class="hint" id="lNote"></span>
+    </div>
     <div class="story-img" id="sImg"></div>
     <div class="story-body" id="sBody"></div>
     <div style="margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn small" id="sShare" type="button">Share this story</button><span class="hint" id="sShareNote"></span></div>
@@ -497,6 +512,7 @@ body.hasmini footer{padding-bottom:90px}
 
 <script src="config.js"></script>
 <script src="backend.js"></script>
+<script src="listen.js" defer></script>
 <script>
 // ===== CONFIGURE =====
 const ZENO_PAGE  = "https://zeno.fm/radio/ku99-9fm/";  // fallback: station page on Zeno.fm
@@ -744,6 +760,7 @@ const storyPath=s=>'/story/'+encodeURIComponent(slugOf(s)||(s&&s.id))+'/';
 function storyLink(id){ const st=data.stories.find(x=>x.id===id)||{id}; return /^https?:$/.test(location.protocol) ? location.origin+storyPath(st) : location.href.split('#')[0]+'#story='+encodeURIComponent(id); }
 let storyPushed=false, miniReady=false;
 function hideStory(){
+  if(window.kuListenStop) window.kuListenStop();
   const m=$('storyModal'); m.classList.remove('on'); document.body.style.overflow='';
   if(openStory.title) document.title=openStory.title;
   syncMini();
@@ -762,6 +779,7 @@ function storyKey(){
 }
 function openStory(id,updateUrl){
   const s=data.stories.find(x=>x.id===id||x.slug===id)||data.stories.find(x=>slugOf(x)===id); if(!s) return false;
+  if(window.kuListenStop) window.kuListenStop();
   $('sCat').textContent=s.category; $('sTitle').textContent=s.title;
   $('sMeta').textContent=(s.author||'KU Radio')+' · '+fmtDate(s.date);
   const im=$('sImg'); if(safeUrl(s.image)){ im.style.display='block'; im.style.backgroundImage=`url('${s.image}')`; } else im.style.display='none';
