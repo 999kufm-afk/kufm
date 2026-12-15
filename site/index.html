@@ -583,7 +583,7 @@ h1.big .l3{color:var(--accent2);background:linear-gradient(90deg,#f2b705,#ff8a00
     <div class="meta" id="sMeta"></div>
     <div class="story-img" id="sImg"></div>
     <div class="story-body" id="sBody"></div>
-    <div style="margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn small" id="sShare" type="button">Share this story</button><span class="hint" id="sShareNote"></span></div>
+    <div id="sShareBox" style="margin-top:18px"></div>
     <div class="smore" id="sMore"></div>
   </div>
 </div></div>
@@ -598,6 +598,7 @@ h1.big .l3{color:var(--accent2);background:linear-gradient(90deg,#f2b705,#ff8a00
 
 <script src="config.js"></script>
 <script src="backend.js"></script>
+<script src="share.js"></script>
 <script>
 // ===== CONFIGURE =====
 const ZENO_PAGE  = "https://zeno.fm/radio/ku99-9fm/";  // fallback: station page on Zeno.fm
@@ -867,13 +868,7 @@ function openStory(id,updateUrl){
   $('sMeta').textContent=(s.author||'KU Radio')+' · '+fmtDate(s.date);
   const im=$('sImg'); if(safeUrl(s.image)){ im.style.display='block'; im.style.backgroundImage=`url('${s.image}')`; } else im.style.display='none';
   $('sBody').innerHTML=s.body.split(/\n\s*\n/).map(p=>`<p>${esc(p).replace(/\n/g,'<br>')}</p>`).join('');
-  $('sShareNote').textContent='';
-  $('sShare').onclick=async()=>{
-    const url=storyLink(s.id);
-    if(navigator.share){ try{ await navigator.share({title:s.title,text:s.title+' | KU Radio 99.9 FM',url}); return; }catch(e){ if(e&&e.name==='AbortError') return; } }
-    try{ await navigator.clipboard.writeText(url); $('sShareNote').textContent='Link copied'; }
-    catch(e){ window.prompt('Copy this link:',url); }
-  };
+  if(window.KUShare) KUShare.mount($('sShareBox'),{title:s.title,url:storyLink(s.id),image:s.image,category:s.category});
   /* more stories */
   const more=data.stories.filter(x=>x.id!==s.id).sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,4);
   $('sMore').innerHTML=more.length?'<h3>More stories</h3><div class="mg">'+more.map(m=>`<a data-more="${esc(m.id)}"><span class="pill">${esc(m.category)}</span><b>${esc(m.title)}</b><small>${fmtDate(m.date)}</small></a>`).join('')+'</div>':'';
