@@ -442,6 +442,7 @@ h1.big .l3{color:var(--accent2);background:linear-gradient(90deg,#f2b705,#ff8a00
           <select id="rqType"><option>Song request</option><option>Shoutout</option><option>Comment for the show</option><option>Story tip</option></select>
           <textarea id="rqMsg" required placeholder="Song and artist, or your message"></textarea>
           <button class="btn primary" type="submit">Send</button>
+          <p class="hint" id="rqShow"></p>
           <p class="hint" id="rqNote"></p>
         </form>
       </div>
@@ -1156,9 +1157,13 @@ $('setForm').onsubmit=e=>{ e.preventDefault();
   data.settings={socials,live:{title:$('lvTitle').value.trim(),streams}};
   save(); renderSocials(); renderLive(); $('setNote').textContent='Saved.'; setTimeout(()=>$('setNote').textContent='',3000);
 };
+function reqShow(){ try{ const n=nowNbo(); return (data.slots||[]).find(x=>x.start&&x.end&&slotActive(x,n))||null; }catch(e){ return null; } }
+function showReqTarget(){ const el=$('rqShow'); if(!el) return; const c=reqShow(); el.textContent=c?'Sending to: '+c.title+(c.host?' with '+c.host:'')+' (on air now)':''; }
+showReqTarget(); setInterval(showReqTarget,60000);
 $('reqForm').onsubmit=async e=>{
   e.preventDefault();
   const r={id:uid(),name:$('rqName').value.trim().slice(0,80),type:$('rqType').value,msg:$('rqMsg').value.trim().slice(0,1000),date:new Date().toISOString()};
+  const cs=reqShow(); if(cs){ r.slot_id=String(cs.id).slice(0,80); r.show_title=String(cs.title||'').slice(0,200); r.show_date=occDate(cs,nowNbo()); }
   if(KUDB.enabled){
     const btn=e.target.querySelector('button[type=submit]'); if(btn) btn.disabled=true;
     try{ await KUDB.addRequest(r); $('reqForm').reset(); $('rqNote').textContent='Thanks! Your request has been sent to the studio.'; }

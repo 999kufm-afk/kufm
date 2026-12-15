@@ -18,6 +18,8 @@
   }
   const pack = (j, old) => ({ access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Math.floor(Date.now() / 1000) + (j.expires_in || 3600), email: (j.user && j.user.email) || (old && old.email) || '' });
   async function signIn(email, password) { const s = pack(await authCall('token?grant_type=password', { email, password })); setSess(s); return s; }
+  async function sendCode(email) { await authCall('otp', { email, create_user: true }); }
+  async function verifyCode(email, code) { const s = pack(await authCall('verify', { type: 'email', email, token: String(code).trim() })); setSess(s); return s; }
   async function token() {
     let s = getSess(); if (!s) return '';
     if (s.expires_at - 60 > Date.now() / 1000) return s.access_token;
@@ -60,9 +62,23 @@
   const upsertStory = s => rest('stories?on_conflict=id', { method: 'POST', auth: true, prefer: MERGE, body: normStory(s) });
   const deleteStory = id => rest('stories?id=eq.' + encodeURIComponent(id), { method: 'DELETE', auth: true, prefer: MIN });
   const setContent = (key, value) => rest('site_content?on_conflict=key', { method: 'POST', auth: true, prefer: MERGE, body: { key, value, updated_at: new Date().toISOString() } });
-  const addRequest = r => rest('song_requests', { method: 'POST', prefer: MIN, body: { id: r.id, name: r.name, type: r.type, msg: r.msg } });
-  const listRequests = () => rest('song_requests?select=id,name,type,msg,date&order=date.desc', { auth: true });
-  const deleteRequest = id => rest('song_requests?id=eq.' + encodeURIComponent(id), { method: 'DELETE', auth: true, prefer: MIN });
+  async function addRequest(r) {
+    const base = { id: r.id, name: r.name, type: r.type, msg: r.msg };
+    try { await rest('song_requests', { method: 'POST', prefer: MIN, body: { ...base, slot_id: r.slot_id || '', show_title: r.show_title || '', show_date: r.show_date || null } }); }
+    catch (e) { if (!r.slot_id) throw e; await rest('song_requests', { method: 'POST', prefer: MIN, body: base }); }   /* database not upgraded yet: still deliver the request */
+  }
+  async function listRequests() {
+    try { return await rest('song_requests?select=id,name,type,msg,date,slot_id,show_title,show_date,status&order=date.desc&limit=2000', { auth: true }); }
+    catch (e) { return await rest('song_requests?select=id,name,type,msg,date&order=date.desc&limit=2000', { auth: true }); }
+  }
+  const setRequestStatus = (id, status) => rest('song_requests?id=eq.' + encodeURIComponent(id), { method: 'PATCH', auth: true, prefer: MIN, body: { status } });
+
+  /* ---- roles and staff list (admin only) ---- */
+  const myRole = async () => { try { return (await rest('rpc/staff_role', { method: 'POST', auth: true, body: {} })) || ''; } catch (e) { return ''; } };
+  const listStaff = () => rest('staff?select=email,name,role&order=created_at.asc', { auth: true });
+  const addStaff = (email, name, role) => rest('staff', { method: 'POST', auth: true, prefer: MIN, body: { email: String(email).trim().toLowerCase(), name: name || '', role } });
+  const setStaffRole = (email, role) => rest('staff?email=eq.' + encodeURIComponent(email), { method: 'PATCH', auth: true, prefer: MIN, body: { role } });
+  const removeStaff = email => rest('staff?email=eq.' + encodeURIComponent(email), { method: 'DELETE', auth: true, prefer: MIN });
 
   /* ---- story photos: shrink in the browser, then store in Supabase Storage ---- */
   function shrink(file) {
@@ -88,5 +104,5 @@
     return BASE + '/storage/v1/object/public/story-images/' + path;
   }
 
-  window.KUDB = { enabled, signIn, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, deleteRequest, uploadImage };
+  window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, setStaffRole, removeStaff, uploadImage };
 })();
