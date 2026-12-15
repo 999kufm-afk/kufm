@@ -79,6 +79,9 @@
   const saveHostActivity = row => rest('host_activity?on_conflict=id', { method: 'POST', auth: true, prefer: MERGE, body: row });
   const getHostActivity = id => rest('host_activity?select=*&id=eq.' + encodeURIComponent(id), { auth: true });
   const listHostActivity = () => rest('host_activity?select=*&order=updated_at.desc&limit=200', { auth: true });
+  const listRunsheets = () => rest('show_runsheets?select=slot_id,items', { auth: true });
+  const saveRunsheet = (slot_id, show_title, items, by) => rest('show_runsheets?on_conflict=slot_id', { method: 'POST', auth: true, prefer: MERGE, body: { slot_id, show_title: String(show_title || '').slice(0, 200), items, updated_by: by || '', updated_at: new Date().toISOString() } });
+  const deleteRunsheet = slot_id => rest('show_runsheets?slot_id=eq.' + encodeURIComponent(slot_id), { method: 'DELETE', auth: true, prefer: MIN });
   const listRecordingNow = () => rest('recordings?select=title&status=eq.recording', { auth: true });
   const isStaff = async () => (await rest('rpc/is_staff', { method: 'POST', auth: true, body: {} })) === true;
   const upsertStory = s => rest('stories?on_conflict=id', { method: 'POST', auth: true, prefer: MERGE, body: normStory(s) });
@@ -165,5 +168,5 @@
     } catch (e) {}
   })();
 
-  window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, myName, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, createStaffLogin, setStaffPassword, setStaffRole, setStaffName, removeStaff, uploadImage, getShowNotes, saveShowNote, publishRecording, listRecordingNow, saveHostActivity, getHostActivity, listHostActivity };
+  window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, myName, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, createStaffLogin, setStaffPassword, setStaffRole, setStaffName, removeStaff, uploadImage, getShowNotes, saveShowNote, publishRecording, listRecordingNow, saveHostActivity, listRunsheets, saveRunsheet, deleteRunsheet, getHostActivity, listHostActivity };
 })();
