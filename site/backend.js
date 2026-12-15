@@ -115,6 +115,7 @@
   const listStaff = () => rest('staff?select=email,name,role&order=created_at.asc', { auth: true });
   const addStaff = (email, name, role) => rest('staff', { method: 'POST', auth: true, prefer: MIN, body: { email: String(email).trim().toLowerCase(), name: name || '', role } });
   const setStaffRole = (email, role) => rest('staff?email=eq.' + encodeURIComponent(email), { method: 'PATCH', auth: true, prefer: MIN, body: { role } });
+  const setStaffName = (email, name) => rest('staff?email=eq.' + encodeURIComponent(String(email).trim().toLowerCase()), { method: 'PATCH', auth: true, prefer: MIN, body: { name: String(name || '').trim().slice(0, 80) } });
   /* creating logins with passwords needs the server key, so it goes through a Netlify function that checks the caller is an admin */
   async function staffFn(body) {
     const tok = await token(); if (!tok) throw new Error('Not signed in. Please log in again.');
@@ -164,5 +165,5 @@
     } catch (e) {}
   })();
 
-  window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, myName, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, createStaffLogin, setStaffPassword, setStaffRole, removeStaff, uploadImage, getShowNotes, saveShowNote, publishRecording, listRecordingNow, saveHostActivity, getHostActivity, listHostActivity };
+  window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, myName, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, createStaffLogin, setStaffPassword, setStaffRole, setStaffName, removeStaff, uploadImage, getShowNotes, saveShowNote, publishRecording, listRecordingNow, saveHostActivity, getHostActivity, listHostActivity };
 })();
