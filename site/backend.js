@@ -86,25 +86,29 @@
   const isStaff = async () => (await rest('rpc/is_staff', { method: 'POST', auth: true, body: {} })) === true;
   const upsertStory = s => rest('stories?on_conflict=id', { method: 'POST', auth: true, prefer: MERGE, body: normStory(s) });
   const deleteStory = id => rest('stories?id=eq.' + encodeURIComponent(id), { method: 'DELETE', auth: true, prefer: MIN });
-  /* host show notes: one site_content row ("show_notes") holding { "<slotId>|<date>": note }. Public read, host/producer/admin write. */
+  /* host show notes: one site_content row per show per day (key "show_note:<slotId>|<date>"), so hosts never overwrite each other.
+     getShowNotes still returns { "<slotId>|<date>": note } and also reads the old single "show_notes" row. Public read. */
+  const hasNote = x => x && typeof x === 'object' && (x.topic || x.guests || x.notes || x.link);
   async function getShowNotes() {
-    const r = await rest('site_content?key=eq.show_notes&select=value');
-    const v = r && r[0] && r[0].value;
-    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    const out = {}, cut = Date.now() - 3 * 864e5;
+    try {
+      const old = await rest('site_content?key=eq.show_notes&select=value');
+      const v = old && old[0] && old[0].value;
+      if (v && typeof v === 'object' && !Array.isArray(v)) Object.keys(v).forEach(k => { if (hasNote(v[k]) && Date.parse(v[k].at) > cut) out[k] = v[k]; });
+    } catch (e) {}
+    const rows = await rest('site_content?key=like.show_note:*&select=key,value&order=updated_at.desc&limit=200');
+    (rows || []).forEach(r => { const k = String(r.key).slice(10); if (hasNote(r.value) && Date.parse(r.value.at) > cut) out[k] = r.value; });
+    return out;
   }
   async function saveShowNote(key, note) {
-    const all = await getShowNotes();                      /* read the latest so another host's notes are never overwritten */
-    const cut = Date.now() - 3 * 864e5;
-    Object.keys(all).forEach(k => { const t = Date.parse((all[k] || {}).at); if (!(t > cut)) delete all[k]; });   /* drop notes older than 3 days */
-    if (note) all[key] = note; else delete all[key];
-    await setContent('show_notes', all);
-    return all;
+    await setContent('show_note:' + key, note || {});     /* clearing saves an empty note: only admins may delete rows */
+    return await getShowNotes();
   }
   const setContent = (key, value) => rest('site_content?on_conflict=key', { method: 'POST', auth: true, prefer: MERGE, body: { key, value, updated_at: new Date().toISOString() } });
   async function addRequest(r) {
     const base = { id: r.id, name: r.name, type: r.type, msg: r.msg };
     try { await rest('song_requests', { method: 'POST', prefer: MIN, body: { ...base, slot_id: r.slot_id || '', show_title: r.show_title || '', show_date: r.show_date || null } }); }
-    catch (e) { if (!r.slot_id) throw e; await rest('song_requests', { method: 'POST', prefer: MIN, body: base }); }   /* database not upgraded yet: still deliver the request */
+    catch (e) { if (!r.slot_id || /too many|already sent|a lot of requests/i.test(e.message || '')) throw e; await rest('song_requests', { method: 'POST', prefer: MIN, body: base }); }   /* database not upgraded yet: still deliver the request */
   }
   async function listRequests() {
     try { return await rest('song_requests?select=id,name,type,msg,date,slot_id,show_title,show_date,status&order=date.desc&limit=2000', { auth: true }); }
