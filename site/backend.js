@@ -41,10 +41,10 @@
   }
   const MIN = 'return=minimal', MERGE = 'resolution=merge-duplicates,return=minimal';
 
-  const normStory = s => ({ id: s.id, title: s.title, category: s.category || 'News', author: s.author || '', image: s.image || '', body: s.body, date: s.date });
+  const normStory = s => ({ id: s.id, slug: s.slug || null, title: s.title, category: s.category || 'News', author: s.author || '', image: s.image || '', body: s.body, date: s.date });
 
   async function fetchAll() {
-    const [stories, content] = await Promise.all([rest('stories?select=id,title,category,author,image,body,date&order=date.desc'), rest('site_content?select=key,value')]);
+    const [stories, content] = await Promise.all([rest('stories?select=id,slug,title,category,author,image,body,date&order=date.desc'), rest('site_content?select=key,value')]);
     const out = { stories: (stories || []).map(normStory) };
     (content || []).forEach(r => { out[r.key] = r.value; });
     return out;

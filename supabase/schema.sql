@@ -15,6 +15,7 @@ grant execute on function public.is_staff() to authenticated;
 -- 2) Stories -----------------------------------------------------------------------------
 create table if not exists public.stories (
   id       text primary key,
+  slug     text unique,
   title    text not null check (char_length(title) between 1 and 300),
   category text not null default 'News',
   author   text not null default '',
@@ -22,6 +23,9 @@ create table if not exists public.stories (
   body     text not null,
   date     timestamptz not null default now()
 );
+-- for databases created before story links had names:
+alter table public.stories add column if not exists slug text;
+create unique index if not exists stories_slug_key on public.stories (slug);
 alter table public.stories enable row level security;
 drop policy if exists "stories read"   on public.stories;
 drop policy if exists "stories insert" on public.stories;

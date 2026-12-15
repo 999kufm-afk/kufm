@@ -462,8 +462,9 @@ async function pullAll(){
   if(Array.isArray(remote.shows)) data.shows=[...data.shows.filter(s=>s.fileKey),...remote.shows];
   data.requests=reqs;
   takeSnap(remote,reqs); syncReady=true;
+  const slugged=ensureSlugs();
   try{ localStorage.setItem(KEY,JSON.stringify(data)); }catch(e){}
-  if(keep.length) queueSync();
+  if(keep.length||slugged) queueSync();
 }
 function queueSync(){ if(!syncReady) return; clearTimeout(syncTimer); setSyncMsg('Saving...'); syncTimer=setTimeout(pushAll,500); }
 async function pushAll(){
@@ -649,8 +650,13 @@ function renderAdmin(){
   $('shList').innerHTML = data.shows.map(s=>`<div class="row"><span>${esc(s.title)}</span><span>${s.fileKey?`<button class="btn small" data-dl="${s.id}">Download</button> `:''}<button class="btn small" data-editsh="${s.id}">Edit</button> <button class="btn small danger" data-delsh="${s.id}">Delete</button></span></div>`).join('') || '<p class="hint">None yet.</p>';
 }
 function clearStoryForm(){ $('storyForm').reset(); $('stId').value=''; $('stSave').textContent='Publish story'; }
-const slugify=t=>{ let s=String(t||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/(\d),(?=\d)/g,'$1').replace(/['\u2019]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,''); if(s.length>60) s=s.slice(0,60).replace(/-[^-]*$/,''); return s.replace(/-+$/,''); };
-const storyPath=s=>{ const sl=slugify(s&&s.title); return '/story/'+(sl?sl+'-':'')+encodeURIComponent(s.id)+'/'; };
+const slugify=t=>{ let s=String(t||'').normalize('NFKD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/(\d),(?=\d)/g,'$1').replace(/['’]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,''); if(s.length>80) s=s.slice(0,80).replace(/-[^-]*$/,''); return s.replace(/-+$/,''); };
+const storyPath=s=>'/story/'+encodeURIComponent((s&&s.slug)||(s&&s.id))+'/';
+function uniqueSlug(title,exceptId){
+  const base=slugify(title)||'story', taken=new Set(); data.stories.forEach(x=>{ if(x.id!==exceptId){ if(x.slug) taken.add(x.slug); taken.add(x.id); } });
+  let sl=base,n=2; while(taken.has(sl)) sl=base+'-'+(n++); return sl;
+}
+function ensureSlugs(){ let ch=false; data.stories.forEach(x=>{ if(!x.slug){ x.slug=uniqueSlug(x.title,x.id); ch=true; } }); return ch; }
 $('stReset').onclick=clearStoryForm;
 if(USE_DB) $('stUpWrap').hidden=false;
 $('stImgFile').onchange=async e=>{
@@ -665,7 +671,7 @@ $('storyForm').onsubmit=e=>{
   const id=$('stId').value;
   const rec={title:$('stTitle').value.trim(),category:$('stCat').value,author:$('stAuthor').value.trim(),image:$('stImg').value.trim(),body:$('stBody').value.trim()};
   if(id){ const s=data.stories.find(x=>x.id===id); Object.assign(s,rec); }
-  else data.stories.push({id:uid(),date:new Date().toISOString(),...rec});
+  else { const ns={id:uid(),date:new Date().toISOString(),...rec}; ns.slug=uniqueSlug(ns.title,ns.id); data.stories.push(ns); }
   save(); renderStories(); renderAdmin(); clearStoryForm();
 };
 $('stList').onclick=async e=>{

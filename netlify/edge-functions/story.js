@@ -20,9 +20,8 @@ async function supabaseCfg(origin) {
   return { url: url.replace(/\/+$/, ""), key };
 }
 
-// Link shape: /story/<title-words>-<id>/  (the id is always the part after the last "-")
-const slugify = (t) =>{ let s=String(t||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/(\d),(?=\d)/g,'$1').replace(/['\u2019]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,''); if(s.length>60) s=s.slice(0,60).replace(/-[^-]*$/,''); return s.replace(/-+$/,''); };
-const storyPath = (s) => { const sl = slugify(s.title); return "/story/" + (sl ? sl + "-" : "") + encodeURIComponent(s.id) + "/"; };
+// Link shape: /story/<title-words>/  (the readable name is saved with the story as its "slug")
+const storyPath = (s) => "/story/" + encodeURIComponent(s.slug || s.id) + "/";
 
 const fmtDate = (d) => { try { return new Date(d).toLocaleDateString("en-KE", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Nairobi" }); } catch (e) { return ""; } };
 
@@ -32,28 +31,28 @@ export default async (request) => {
   let seg = "";
   try { seg = decodeURIComponent(url.pathname.split("/")[2] || ""); } catch (e) {}
   if (!/^[\w-]{1,200}$/.test(seg)) return Response.redirect(origin + "/", 302);
-  const id = seg.split("-").pop();
+  const tail = seg.split("-").pop();  // old links ended with the story id
 
   let story = null, more = [];
   try {
     const { url: sb, key } = await supabaseCfg(origin);
     if (sb && key) {
       const h = { apikey: key, Authorization: "Bearer " + key };
-      const [r1, r2] = await Promise.all([
-        fetch(`${sb}/rest/v1/stories?id=eq.${encodeURIComponent(id)}&select=id,title,category,author,image,body,date&limit=1`, { headers: h }),
-        fetch(`${sb}/rest/v1/stories?id=neq.${encodeURIComponent(id)}&select=id,title,category,date&order=date.desc&limit=4`, { headers: h }),
-      ]);
-      if (r1.ok) story = (await r1.json())[0] || null;
-      if (r2.ok) more = await r2.json();
+      const r1 = await fetch(`${sb}/rest/v1/stories?or=(slug.eq.${seg},id.eq.${seg},id.eq.${tail})&select=id,slug,title,category,author,image,body,date&limit=5`, { headers: h });
+      if (r1.ok) { const rows = await r1.json(); story = rows.find((x) => x.slug === seg) || rows.find((x) => x.id === seg) || rows.find((x) => x.id === tail) || null; }
+      if (story) {
+        const r2 = await fetch(`${sb}/rest/v1/stories?id=neq.${encodeURIComponent(story.id)}&select=id,slug,title,category,date&order=date.desc&limit=4`, { headers: h });
+        if (r2.ok) more = await r2.json();
+      }
     } else {
       const r = await fetch(origin + "/site-data.json", { headers: { "cache-control": "no-cache" } });
-      if (r.ok) { const d = await r.json(); const all = d.stories || []; story = all.find((x) => x.id === id) || null; more = all.filter((x) => x.id !== id).slice(0, 4); }
+      if (r.ok) { const d = await r.json(); const all = d.stories || []; story = all.find((x) => x.slug === seg || x.id === seg || x.id === tail) || null; more = all.filter((x) => story && x.id !== story.id).slice(0, 4); }
     }
   } catch (e) {}
 
   if (!story) return Response.redirect(origin + "/", 302);
 
-  // old or mistyped links (/story/<id>/) go to the readable link
+  // old links (/story/<id>/ or title-id) go to the clean link
   const want = storyPath(story);
   let have = ""; try { have = decodeURIComponent(url.pathname); } catch (e) {}
   if (have !== want) return Response.redirect(origin + want, 301);
