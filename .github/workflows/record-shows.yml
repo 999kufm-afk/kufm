@@ -1,0 +1,38 @@
+name: Record shows
+
+# Every 5 minutes this checks the timetable. If a live show is on air it records the stream until the
+# show ends, uploads the MP3 to a GitHub Release and publishes it to the website (Supabase).
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Keep the schedule active (GitHub pauses schedules after 60 days without a commit)
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt 3888000 ]; then
+            git config user.name "KU Radio recorder"
+            git config user.email "recorder@users.noreply.github.com"
+            git commit --allow-empty -m "Keep scheduled recorder active"
+            git push
+          fi
+
+      - name: Record any show that is on air
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STREAM_URL: ${{ vars.STREAM_URL }}
+          RETENTION_DAYS: ${{ vars.RETENTION_DAYS }}
+          AUDIO_BITRATE: ${{ vars.AUDIO_BITRATE }}
+          GH_TOKEN: ${{ github.token }}
+          FORCE_CLEANUP: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+        run: python3 recorder/record.py

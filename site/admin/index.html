@@ -264,6 +264,7 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
   </div>
 
   <div id="tRec" class="tab" hidden>
+    <p class="hint" style="margin-bottom:10px;padding:10px 12px;border-radius:10px;background:#fff7d6"><b>Recording now runs by itself on the server</b> (GitHub), even when nobody has this page open. Shows with Auto-record on in the timetable are recorded from start to end and appear in Recorded shows within minutes of finishing. This browser recorder below is only a backup.</p>
     <p class="sub" style="margin-bottom:12px">The Recorder cuts each live show for you. When a timetable show marked <b>Auto-record</b> starts, it begins recording, and when the show ends it stops, saves the file and adds it to <b>Recorded shows</b>.</p>
     <div class="two">
       <label class="f">What to record
@@ -436,7 +437,7 @@ function save(){ try { localStorage.setItem(KEY, JSON.stringify(data)); } catch(
 /* ---------- Supabase sync: every save() is pushed to the backend; sign-in pulls the latest ---------- */
 const SYNC_KEYS=['settings','slots','team','events','shows'];
 const J=v=>JSON.stringify(v);
-const contentOf=k=>k==='shows'?data.shows.filter(s=>s.url):data[k];
+const contentOf=k=>k==='shows'?data.shows.filter(s=>s.url&&!s.rec):data[k];
 let snap={stories:{},content:{},requests:new Set()}, syncTimer=null, syncBusy=false, syncAgain=false, syncReady=false;
 function setSyncMsg(t,bad){ const el=$('syncMsg'); el.textContent=t; el.style.color=bad?'#d62b2b':''; }
 function takeSnap(remote,reqs){
@@ -459,7 +460,7 @@ async function pullAll(){
   if(localOnly.length && confirm('This browser has '+localOnly.length+' stor'+(localOnly.length>1?'ies':'y')+' that '+(localOnly.length>1?'are':'is')+' not online yet:\n\n'+localOnly.map(s=>'- '+s.title).join('\n')+'\n\nUpload '+(localOnly.length>1?'them':'it')+' now? (Cancel leaves '+(localOnly.length>1?'them':'it')+' out.)')) keep=localOnly;
   data.stories=[...remote.stories,...keep];
   ['settings','slots','team','events'].forEach(k=>{ if(remote[k]!==undefined) data[k]=remote[k]; });
-  if(Array.isArray(remote.shows)) data.shows=[...data.shows.filter(s=>s.fileKey),...remote.shows];
+  if(Array.isArray(remote.shows)||Array.isArray(remote.recordings)) data.shows=[...data.shows.filter(s=>s.fileKey),...(remote.recordings||[]).map(KUDB.recToShow),...(remote.shows||[])];
   data.requests=reqs;
   takeSnap(remote,reqs); syncReady=true;
   const slugged=ensureSlugs();
@@ -697,12 +698,15 @@ $('shList').onclick=async e=>{
     const t=prompt('Show title',s.title); if(t===null) return;
     const h=prompt('Host',s.host||''); if(h===null) return;
     const ds=prompt('Description',s.desc||''); if(ds===null) return;
-    s.title=t.trim()||s.title; s.host=h.trim(); s.desc=ds.trim(); save(); renderShows(); renderAdmin(); return; }
+    s.title=t.trim()||s.title; s.host=h.trim(); s.desc=ds.trim();
+    if(s.rec){ try{ await KUDB.updateRecording(s.recId,{title:s.title,host:s.host,descr:s.desc}); }catch(err){ alert('Could not save: '+(err.message||err)); } }
+    save(); renderShows(); renderAdmin(); return; }
   const dl=e.target.closest('[data-dl]');
   if(dl){ const sh=data.shows.find(x=>x.id===dl.dataset.dl); const b=sh&&await getFile(sh.fileKey); if(!b){ alert('File not found in this browser.'); return; }
     const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=(sh.title.replace(/[^\w\- ]+/g,'')||'show')+(String(b.type).includes('mp4')?'.m4a':'.webm'); a.click(); return; }
   const d=e.target.closest('[data-delsh]'); if(!d || !confirm('Delete this recorded show?')) return;
   const s=data.shows.find(x=>x.id===d.dataset.delsh); if(s && s.fileKey) await delFile(s.fileKey);
+  if(s && s.rec){ try{ await KUDB.deleteRecording(s.recId); }catch(err){ alert('Could not delete: '+(err.message||err)); return; } }
   data.shows=data.shows.filter(x=>x.id!==d.dataset.delsh); save(); renderShows(); renderAdmin();
 };
 $('exportBtn').onclick=()=>{

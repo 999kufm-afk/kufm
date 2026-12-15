@@ -1106,7 +1106,7 @@ function applyRemote(d){
   if(Array.isArray(d.team)) data.team=d.team;
   if(Array.isArray(d.events)) data.events=d.events;
   if(Array.isArray(d.stories)) data.stories=d.stories;
-  if(Array.isArray(d.shows)) data.shows=[...d.shows,...data.shows.filter(s=>s.fileKey)];
+  if(Array.isArray(d.shows)||Array.isArray(d.recordings)) data.shows=[...(d.recordings||[]).map(KUDB.recToShow),...(d.shows||[]),...data.shows.filter(s=>s.fileKey)];
 }
 function renderRemote(){ renderStories(); renderShows(); renderTeam(); renderEvents(); renderSocials(); renderLive(); tick(); routeStory(); }
 async function loadRemote(){

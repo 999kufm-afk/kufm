@@ -44,11 +44,18 @@
   const normStory = s => ({ id: s.id, slug: s.slug || null, title: s.title, category: s.category || 'News', author: s.author || '', image: s.image || '', body: s.body, date: s.date });
 
   async function fetchAll() {
-    const [stories, content] = await Promise.all([rest('stories?select=id,slug,title,category,author,image,body,date&order=date.desc'), rest('site_content?select=key,value')]);
-    const out = { stories: (stories || []).map(normStory) };
+    const [stories, content, recs] = await Promise.all([
+      rest('stories?select=id,slug,title,category,author,image,body,date&order=date.desc'),
+      rest('site_content?select=key,value'),
+      rest('recordings?select=id,title,host,descr,show_date,started_at,url,duration_sec&status=eq.ready&order=show_date.desc,started_at.desc').catch(() => [])   /* automatic recordings; empty until the table exists */
+    ]);
+    const out = { stories: (stories || []).map(normStory), recordings: recs || [] };
     (content || []).forEach(r => { out[r.key] = r.value; });
     return out;
   }
+  const recToShow = r => ({ id: 'rec-' + r.id, recId: r.id, rec: true, title: r.title, host: r.host || '', desc: r.descr || '', date: r.started_at || r.show_date, url: r.url, duration: r.duration_sec || 0 });
+  const updateRecording = (id, f) => rest('recordings?id=eq.' + encodeURIComponent(id), { method: 'PATCH', auth: true, prefer: MIN, body: f });
+  const deleteRecording = id => rest('recordings?id=eq.' + encodeURIComponent(id), { method: 'DELETE', auth: true, prefer: MIN });
   const isStaff = async () => (await rest('rpc/is_staff', { method: 'POST', auth: true, body: {} })) === true;
   const upsertStory = s => rest('stories?on_conflict=id', { method: 'POST', auth: true, prefer: MERGE, body: normStory(s) });
   const deleteStory = id => rest('stories?id=eq.' + encodeURIComponent(id), { method: 'DELETE', auth: true, prefer: MIN });
@@ -81,5 +88,5 @@
     return BASE + '/storage/v1/object/public/story-images/' + path;
   }
 
-  window.KUDB = { enabled, signIn, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, fetchAll, normStory, upsertStory, deleteStory, setContent, addRequest, listRequests, deleteRequest, uploadImage };
+  window.KUDB = { enabled, signIn, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, deleteRequest, uploadImage };
 })();
