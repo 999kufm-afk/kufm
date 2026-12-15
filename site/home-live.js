@@ -1,15 +1,14 @@
-/* home page: next show in the player, bars behind the hero picture, live post or poll of the on-air show */
+/* home page: next show in the player, VU meter beside the dial, live post or poll of the on-air show */
 (function(){
   const el=(t,c,p)=>{ const e=document.createElement(t); if(c) e.className=c; if(p) p.appendChild(e); return e; };
   const st=el('style','',document.head);
   st.textContent='.nx{display:block;margin-top:4px;font-weight:800;font-size:15px;color:#f2b705}'
-    +'.artbars{position:absolute;right:0;bottom:0;width:52%;height:75%;display:flex;align-items:flex-end;gap:5px;pointer-events:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 85%,transparent);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 85%,transparent)}'
-    +'.artbars i{flex:1;transform-origin:bottom;border-radius:4px 4px 0 0;background:linear-gradient(0deg,rgba(242,183,5,.75),rgba(255,138,0,.3) 50%,transparent);animation:ab 2.6s ease-in-out infinite}'
-    +'.hero2:has(.dock.playing) .artbars i{animation-duration:.9s}.h-art{z-index:1}'
-    +'@keyframes ab{0%,100%{transform:scaleY(.45)}50%{transform:scaleY(1)}}@media(max-width:800px){.artbars{width:100%;height:40%}}@media(prefers-reduced-motion:reduce){.artbars i{animation:none}}'
+    +'@media(max-width:800px){.h-art{display:grid}.h-art .h-photo{width:100%;max-width:330px;margin:0 auto}.hero2 .h-main{padding-bottom:0;gap:0}}'
+    +'.dialrow{display:flex;align-items:center;gap:14px}.dialrow .dial{flex:1;min-width:0}@media(max-width:800px){.dialrow{flex-direction:column}.dialrow .dial{flex:none;width:100%;order:2}}'
     +'.lpost[hidden],.nx[hidden]{display:none}.lpost{margin-top:16px;max-width:520px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#fff;display:grid;gap:8px}.lpost button{text-align:left}';
-  const bars=el('div','artbars',document.querySelector('.h-main'));
-  for(let i=0;i<40;i++){ const b=el('i','',bars); b.style.height=Math.round(30+55*Math.sin(Math.PI*(i+.5)/40)+(i*37%15))+'%'; b.style.animationDelay=-(i*7%13)/8+'s'; }
+  /* VU meter sits beside the frequency dial; on phones it sits above the numbers */
+  const dial=document.getElementById('dial'), meter=document.getElementById('meter');
+  if(dial&&meter){ const row=el('div','dialrow'); dial.before(row); row.append(dial,meter); window.dispatchEvent(new Event('resize')); }
 
   const next=el('a','nx'); document.getElementById('np').after(next); next.target='_blank';
   const card=el('div','lpost',document.querySelector('.h-copy')); card.hidden=true;
