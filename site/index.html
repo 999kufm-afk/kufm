@@ -208,6 +208,24 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
 @media(max-width:560px){.mini .mvol input{width:80px}.mini{gap:9px;padding-left:10px;padding-right:10px}}
 body.hasmini .toTop{bottom:90px}
 body.hasmini footer{padding-bottom:90px}
+
+/* story = full page */
+#storyModal{background:#fff;padding:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#storyModal .sheet{max-width:none;margin:0;border:0;border-radius:0;padding:0 0 130px;min-height:100%}
+#storyModal .svbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:rgba(255,255,255,.95);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+#storyModal .svbar .back{margin:0}
+#storyModal .svbar .x{position:static;font-size:30px;line-height:1;padding:0 6px}
+#storyModal .svbrand{font-weight:800;font-size:14px;letter-spacing:.04em;color:var(--accent2);flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#storyModal .sv{max-width:820px;margin:0 auto;padding:26px 20px 0}
+#storyModal #sTitle{font-size:clamp(28px,5vw,44px);line-height:1.15;font-weight:900;margin:12px 0 8px}
+#storyModal .story-img{height:auto;aspect-ratio:16/9;border-radius:16px;margin:16px 0 24px}
+#storyModal .story-body p{font-size:18px;line-height:1.75;margin-bottom:1.1em}
+#storyModal .smore{margin-top:34px;border-top:1px solid var(--line);padding-top:20px}
+#storyModal .smore h3{font-size:20px;margin-bottom:12px}
+#storyModal .smore .mg{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+#storyModal .smore a{display:flex;flex-direction:column;gap:6px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);cursor:pointer}
+#storyModal .smore a:hover{border-color:var(--accent)}
+#storyModal .smore small{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -453,14 +471,20 @@ body.hasmini footer{padding-bottom:90px}
 
 <!-- Story reader -->
 <div class="modal" id="storyModal"><div class="sheet">
-  <button class="back" id="sBack" type="button" aria-label="Back to stories">&#8592; Back</button>
-  <button class="x" data-close aria-label="Close">&times;</button>
-  <div class="pill" id="sCat"></div>
-  <h2 id="sTitle" style="margin-top:4px"></h2>
-  <div class="meta" id="sMeta"></div>
-  <div class="story-img" id="sImg"></div>
-  <div class="story-body" id="sBody"></div>
-  <div style="margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn small" id="sShare" type="button">Share this story</button><span class="hint" id="sShareNote"></span></div>
+  <div class="svbar">
+    <button class="back" id="sBack" type="button" aria-label="Back to stories">&#8592; Back</button>
+    <span class="svbrand">KU RADIO 99.9 FM</span>
+    <button class="x" data-close aria-label="Close">&times;</button>
+  </div>
+  <div class="sv">
+    <div class="pill" id="sCat"></div>
+    <h2 id="sTitle"></h2>
+    <div class="meta" id="sMeta"></div>
+    <div class="story-img" id="sImg"></div>
+    <div class="story-body" id="sBody"></div>
+    <div style="margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn small" id="sShare" type="button">Share this story</button><span class="hint" id="sShareNote"></span></div>
+    <div class="smore" id="sMore"></div>
+  </div>
 </div></div>
 
 
@@ -712,17 +736,25 @@ function renderStories(){
 const storyPath=s=>'/story/'+encodeURIComponent((s&&s.slug)||(s&&s.id))+'/';
 function storyLink(id){ const st=data.stories.find(x=>x.id===id)||{id}; return /^https?:$/.test(location.protocol) ? location.origin+storyPath(st) : location.href.split('#')[0]+'#story='+encodeURIComponent(id); }
 let storyPushed=false, miniReady=false;
-function closeStory(){
-  const m=$('storyModal'); if(!m.classList.contains('on')) return;
-  m.classList.remove('on'); document.body.style.overflow='';
-  if(/^#story=/.test(location.hash)){
-    if(storyPushed){ storyPushed=false; history.back(); }
-    else history.replaceState(null,'',location.pathname+location.search);
-  }
+function hideStory(){
+  const m=$('storyModal'); m.classList.remove('on'); document.body.style.overflow='';
+  if(openStory.title) document.title=openStory.title;
   syncMini();
 }
+function closeStory(){
+  const m=$('storyModal'); if(!m.classList.contains('on')) return;
+  hideStory();
+  if(storyPushed){ storyPushed=false; history.back(); }
+  else if(/^https?:$/.test(location.protocol)){ if(storyKey()) history.replaceState(null,'','/'); }
+  else if(/^#story=/.test(location.hash)) history.replaceState(null,'',location.pathname+location.search);
+}
+function storyKey(){
+  const p=location.pathname.match(/^\/story\/([^/]+)\/?$/); if(p){ try{ return decodeURIComponent(p[1]); }catch(e){ return p[1]; } }
+  const h=location.hash.match(/^#story=(.+)$/); if(h){ try{ return decodeURIComponent(h[1]); }catch(e){ return h[1]; } }
+  return null;
+}
 function openStory(id,updateUrl){
-  const s=data.stories.find(x=>x.id===id); if(!s) return false;
+  const s=data.stories.find(x=>x.id===id||(x.slug&&x.slug===id)); if(!s) return false;
   $('sCat').textContent=s.category; $('sTitle').textContent=s.title;
   $('sMeta').textContent=(s.author||'KU Radio')+' · '+fmtDate(s.date);
   const im=$('sImg'); if(safeUrl(s.image)){ im.style.display='block'; im.style.backgroundImage=`url('${s.image}')`; } else im.style.display='none';
@@ -734,9 +766,20 @@ function openStory(id,updateUrl){
     try{ await navigator.clipboard.writeText(url); $('sShareNote').textContent='Link copied'; }
     catch(e){ window.prompt('Copy this link:',url); }
   };
+  /* more stories */
+  const more=data.stories.filter(x=>x.id!==s.id).sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,4);
+  $('sMore').innerHTML=more.length?'<h3>More stories</h3><div class="mg">'+more.map(m=>`<a data-more="${esc(m.id)}"><span class="pill">${esc(m.category)}</span><b>${esc(m.title)}</b><small>${fmtDate(m.date)}</small></a>`).join('')+'</div>':'';
+  if(!openStory.title) openStory.title=document.title;
+  document.title=s.title+' | KU Radio 99.9 FM';
   $('storyModal').classList.add('on'); $('storyModal').scrollTop=0;
   document.body.style.overflow='hidden';
-  if(updateUrl){ try{ history.pushState({story:s.id},'','#story='+encodeURIComponent(s.id)); storyPushed=true; }catch(e){ location.hash='story='+encodeURIComponent(s.id); } }
+  if(updateUrl){
+    /* the address bar shows the story's slug: /story/<slug>/ */
+    try{
+      if(/^https?:$/.test(location.protocol)) history.pushState({story:s.id},'',storyPath(s)); else history.pushState({story:s.id},'','#story='+encodeURIComponent(s.id));
+      storyPushed=true;
+    }catch(e){ try{ location.hash='story='+encodeURIComponent(s.id); }catch(e2){} }
+  }
   syncMini();
   return true;
 }
@@ -747,12 +790,10 @@ $('storyGrid').onclick=e=>{
   openStory(a.dataset.story,true);
 };
 /* open a story straight from a shared link: yoursite/#story=ID */
-function routeStory(){
-  const m=location.hash.match(/^#story=(.+)$/); if(!m) return;
-  let id; try{ id=decodeURIComponent(m[1]); }catch(e){ return; }
-  openStory(id,false);
-}
-window.addEventListener('hashchange',()=>{ if(/^#story=/.test(location.hash)) routeStory(); else if($('storyModal').classList.contains('on')){ $('storyModal').classList.remove('on'); document.body.style.overflow=''; storyPushed=false; syncMini(); } });
+function routeStory(){ const k=storyKey(); if(k) openStory(k,false); }
+function onNav(){ const k=storyKey(); if(k){ if(!$('storyModal').classList.contains('on')) openStory(k,false); } else if($('storyModal').classList.contains('on')){ storyPushed=false; hideStory(); } }
+window.addEventListener('popstate',onNav); window.addEventListener('hashchange',onNav);
+$('sMore').addEventListener('click',e=>{ const a=e.target.closest('[data-more]'); if(!a) return; const m=data.stories.find(x=>x.id===a.dataset.more); openStory(a.dataset.more,false); if(m&&/^https?:$/.test(location.protocol)) history.replaceState({story:m.id},'',storyPath(m)); });
 new MutationObserver(()=>{ if(!$('storyModal').classList.contains('on') && /^#story=/.test(location.hash)) history.replaceState(null,'',location.pathname+location.search); })
   .observe($('storyModal'),{attributes:true,attributeFilter:['class']});
 
