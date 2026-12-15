@@ -733,7 +733,14 @@ function renderStories(){
   document.addEventListener('click',e=>{ if(!e.target.closest('header')) set(false); });
   window.addEventListener('resize',()=>{ if(innerWidth>1020) set(false); });
 })();
-const storyPath=s=>'/story/'+encodeURIComponent((s&&s.slug)||(s&&s.id))+'/';
+/* readable link: use the saved slug; if a story has none yet, build it from the title (same rule as the staff dashboard) */
+const slugify=t=>{ let s=String(t||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/(\d),(?=\d)/g,'$1').replace(/['\u2019]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,''); if(s.length>80) s=s.slice(0,80).replace(/-[^-]*$/,''); return s.replace(/-+$/,''); };
+function slugOf(s){
+  if(!s) return ''; if(s.slug) return s.slug;
+  const base=slugify(s.title)||'story', taken=new Set(); data.stories.forEach(x=>{ if(x.id!==s.id){ if(x.slug) taken.add(x.slug); taken.add(x.id); } });
+  let sl=base,n=2; while(taken.has(sl)) sl=base+'-'+(n++); return sl;
+}
+const storyPath=s=>'/story/'+encodeURIComponent(slugOf(s)||(s&&s.id))+'/';
 function storyLink(id){ const st=data.stories.find(x=>x.id===id)||{id}; return /^https?:$/.test(location.protocol) ? location.origin+storyPath(st) : location.href.split('#')[0]+'#story='+encodeURIComponent(id); }
 let storyPushed=false, miniReady=false;
 function hideStory(){
@@ -745,7 +752,7 @@ function closeStory(){
   const m=$('storyModal'); if(!m.classList.contains('on')) return;
   hideStory();
   if(storyPushed){ storyPushed=false; history.back(); }
-  else if(/^https?:$/.test(location.protocol)){ if(storyKey()) history.replaceState(null,'','/'); }
+  else if(/^https?:$/.test(location.protocol)){ if(storyKey()) history.replaceState(null,'','/'); const st=$('stories'); if(st) st.scrollIntoView(); }
   else if(/^#story=/.test(location.hash)) history.replaceState(null,'',location.pathname+location.search);
 }
 function storyKey(){
@@ -754,7 +761,7 @@ function storyKey(){
   return null;
 }
 function openStory(id,updateUrl){
-  const s=data.stories.find(x=>x.id===id||(x.slug&&x.slug===id)); if(!s) return false;
+  const s=data.stories.find(x=>x.id===id||x.slug===id)||data.stories.find(x=>slugOf(x)===id); if(!s) return false;
   $('sCat').textContent=s.category; $('sTitle').textContent=s.title;
   $('sMeta').textContent=(s.author||'KU Radio')+' · '+fmtDate(s.date);
   const im=$('sImg'); if(safeUrl(s.image)){ im.style.display='block'; im.style.backgroundImage=`url('${s.image}')`; } else im.style.display='none';
@@ -780,6 +787,8 @@ function openStory(id,updateUrl){
       storyPushed=true;
     }catch(e){ try{ location.hash='story='+encodeURIComponent(s.id); }catch(e2){} }
   }
+  /* an old #story=ID link: show the clean slug link instead */
+  if(!updateUrl && /^https?:$/.test(location.protocol) && /^#story=/.test(location.hash)){ try{ history.replaceState({story:s.id},'',storyPath(s)); }catch(e){} }
   syncMini();
   return true;
 }
