@@ -1188,7 +1188,7 @@ $('reqForm').onsubmit=async e=>{
   if(KUDB.enabled){
     const btn=e.target.querySelector('button[type=submit]'); if(btn) btn.disabled=true;
     try{ await KUDB.addRequest(r); $('reqForm').reset(); $('rqNote').textContent='Thanks! Your request has been sent to the studio.'; }
-    catch(err){ $('rqNote').textContent='Sorry, that could not be sent. Please try again in a moment.'; }
+    catch(err){ const m=String((err&&err.message)||''); $('rqNote').textContent=/too many|already sent|a lot of requests/i.test(m)?m:'Sorry, that could not be sent. Please try again in a moment.'; }
     if(btn) btn.disabled=false; return;
   }
   data.requests.push(r);
