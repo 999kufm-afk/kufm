@@ -104,5 +104,18 @@
     return BASE + '/storage/v1/object/public/story-images/' + path;
   }
 
+  /* ---- email-link sign-in: Supabase's default emails send a link that lands here with the login in the URL hash ---- */
+  (function () {
+    try {
+      const h = new URLSearchParams((location.hash || '').replace(/^#/, ''));
+      const at = h.get('access_token'), rt = h.get('refresh_token');
+      if (!at || !rt) return;
+      const pl = JSON.parse(atob(at.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      setSess({ access_token: at, refresh_token: rt, expires_at: Math.floor(Date.now() / 1000) + (+h.get('expires_in') || 3600), email: pl.email || '' });
+      history.replaceState(null, '', location.pathname + location.search);
+      if (!/\/admin\/?(index\.html)?$/.test(location.pathname)) location.replace('/admin/');
+    } catch (e) {}
+  })();
+
   window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, setStaffRole, removeStaff, uploadImage };
 })();
