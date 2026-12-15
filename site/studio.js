@@ -134,6 +134,7 @@
   }
 
   function queue(n,cur){
+    if(cur&&!ownsShow(cur)){ $('qCount').textContent=''; put('odReq','<p class="hint">This is '+esc(cur.host||'another host')+'\'s show. Requests for it are shown to them.</p>'); return; }
     const key=cur?cur.id+'|'+occDate(cur,n):'';
     const all=(data.requests||[]).filter(r=>key?(r.slot_id+'|'+r.show_date===key):(!r.slot_id&&Date.now()-new Date(r.date)<864e5));
     const st=r=>r.status||'new';
@@ -158,15 +159,15 @@
   function rsOptions(n){
     const out=[], live=x=>x.type!=='rec'&&x.start&&x.end;
     const byStart=(a,b)=>toMin(a.start)-toMin(b.start);
-    (data.slots||[]).filter(x=>live(x)&&((x.days||[]).includes(n.day)||slotActive(x,n))).sort(byStart).forEach(x=>out.push({slot:x,date:occDate(x,n),day:'today'}));
+    (data.slots||[]).filter(x=>live(x)&&ownsShow(x)&&((x.days||[]).includes(n.day)||slotActive(x,n))).sort(byStart).forEach(x=>out.push({slot:x,date:occDate(x,n),day:'today'}));
     const tm=(n.day+1)%7;
-    (data.slots||[]).filter(x=>live(x)&&(x.days||[]).includes(tm)).sort(byStart).forEach(x=>{ const d=nboDate(1); if(!out.some(o=>o.slot.id===x.id&&o.date===d)) out.push({slot:x,date:d,day:'tomorrow'}); });
+    (data.slots||[]).filter(x=>live(x)&&ownsShow(x)&&(x.days||[]).includes(tm)).sort(byStart).forEach(x=>{ const d=nboDate(1); if(!out.some(o=>o.slot.id===x.id&&o.date===d)) out.push({slot:x,date:d,day:'tomorrow'}); });
     return out;
   }
   function rsTarget(n,cur){
     const opts=rsOptions(n);
     if(rsPick){ const o=opts.find(x=>x.slot.id+'|'+x.date===rsPick); if(o) return {...o,live:!!(cur&&cur.id===o.slot.id&&o.date===occDate(cur,n))}; }
-    if(cur){ const o=opts.find(x=>x.slot.id===cur.id&&x.date===occDate(cur,n)); return {slot:cur,date:occDate(cur,n),day:'today',live:true}; }
+    if(cur&&ownsShow(cur)) return {slot:cur,date:occDate(cur,n),day:'today',live:true};
     const today=nboDate(0), up=opts.find(x=>x.date>today||toMin(x.slot.start)>n.mins);
     return up?{...up,live:false}:null;
   }
@@ -174,7 +175,7 @@
     const t=rsTarget(n,cur), opts=rsOptions(n);
     put('rsShow',opts.map(o=>{ const v=o.slot.id+'|'+o.date, on=cur&&cur.id===o.slot.id&&o.date===occDate(cur,n); return `<option value="${esc(v)}">${esc(o.slot.title)} ${o.slot.start}-${o.slot.end} (${o.day})${on?' - ON AIR':''}</option>`; }).join('')||'<option value="">No live shows today or tomorrow</option>');
     if(t&&$('rsShow').value!==t.slot.id+'|'+t.date) $('rsShow').value=t.slot.id+'|'+t.date;
-    if(!t){ put('rsList','<p class="hint">No live show to prepare. Add shows in the schedule first.</p>'); return; }
+    if(!t){ put('rsList','<p class="hint">'+(MY_ROLE==='host'&&!MY_NAME?'Your name is not set yet. Ask the admin to add it under Staff access, the same as in the schedule.':MY_ROLE==='host'?'None of your shows are scheduled today or tomorrow.':'No live show to prepare. Add shows in the schedule first.')+'</p>'); return; }
     hdRestore(t);
     const k=rsKey(t), done=LS(k,{});
     put('rsList',(t.live?'':`<p class="hint">Preparing for <b>${esc(t.slot.title)}</b> (${esc(fmtD(t.date))}, ${t.slot.start}). Your segments and ticks are saved and ready when the show starts.</p>`)+rsTpl().map((x,i)=>`<div class="hc-chk ${done[i]?'done':''}"><input type="checkbox" data-rs="${i}" ${done[i]?'checked':''}><span>${esc(x)}</span><button class="btn small" data-rsdel="${i}" title="Remove">&times;</button></div>`).join(''));
@@ -198,6 +199,7 @@
   function schedule(n,cur){
     const mine=$('hsMine').checked, nm=$('hsName').value.trim().toLowerCase();
     let list=(data.slots||[]).filter(x=>x.start&&x.end&&((x.days||[]).includes(n.day)||slotActive(x,n))).sort((a,b)=>toMin(a.start)-toMin(b.start));
+    if(MY_ROLE==='host') list=list.filter(ownsShow);
     if(mine&&nm) list=list.filter(x=>String(x.host||'').toLowerCase().includes(nm));
     put('hsList',list.map(x=>{ const on=cur&&cur.id===x.id, past=!on&&toMin(x.end)<=n.mins&&toMin(x.end)>toMin(x.start);
       return `<div class="hc-slot ${on?'on':''} ${past?'past':''}"><span class="tm">${x.start} - ${x.end}</span><span style="flex:1;min-width:0"><b>${esc(x.title)}</b>${x.host?' <span class="hint">with '+esc(x.host)+'</span>':''}</span>${on?'<b style="color:#d62b2b;font-size:12px">ON AIR</b>':x.type==='rec'?'<span class="hint">recorded</span>':''}</div>`; }).join('')||'<p class="hint">'+(mine&&nm?'None of today\'s shows match that name.':'Nothing scheduled today.')+'</p>');
