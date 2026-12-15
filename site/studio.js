@@ -150,26 +150,45 @@
     try{ if(USE_DB) await KUDB.setRequestStatus(r.id,to); else save(); }catch(err){ r.status=old; dash(); alert('Could not update: '+(err.message||err)); }
   };
 
-  /* run sheet */
+  /* run sheet: any live show today or tomorrow, so hosts can prepare before it starts */
   const RS_DEF=['Intro and greetings','Weather and time check','News / headlines','Ad break','Shoutouts and requests','Outro and handover'];
   const rsTpl=()=>{ const t=LS('kur_rs_tpl',null); return Array.isArray(t)&&t.length?t:RS_DEF; };
-  const rsKey=(cur,n)=>cur?'kur_rs_'+cur.id+'|'+occDate(cur,n):'';
-  function runSheet(n,cur){
-    const k=rsKey(cur,n);
-    if(cur) hdRestore(cur,n);
-    if(!cur){ put('rsList','<p class="hint">The run sheet appears when a show is on air.</p>'); return; }
-    const done=LS(k,{});
-    put('rsList',rsTpl().map((t,i)=>`<div class="hc-chk ${done[i]?'done':''}"><input type="checkbox" data-rs="${i}" ${done[i]?'checked':''}><span>${esc(t)}</span><button class="btn small" data-rsdel="${i}" title="Remove">&times;</button></div>`).join(''));
+  const rsKey=t=>t?'kur_rs_'+t.slot.id+'|'+t.date:'';
+  let rsPick='';
+  function rsOptions(n){
+    const out=[], live=x=>x.type!=='rec'&&x.start&&x.end;
+    const byStart=(a,b)=>toMin(a.start)-toMin(b.start);
+    (data.slots||[]).filter(x=>live(x)&&((x.days||[]).includes(n.day)||slotActive(x,n))).sort(byStart).forEach(x=>out.push({slot:x,date:occDate(x,n),day:'today'}));
+    const tm=(n.day+1)%7;
+    (data.slots||[]).filter(x=>live(x)&&(x.days||[]).includes(tm)).sort(byStart).forEach(x=>{ const d=nboDate(1); if(!out.some(o=>o.slot.id===x.id&&o.date===d)) out.push({slot:x,date:d,day:'tomorrow'}); });
+    return out;
   }
+  function rsTarget(n,cur){
+    const opts=rsOptions(n);
+    if(rsPick){ const o=opts.find(x=>x.slot.id+'|'+x.date===rsPick); if(o) return {...o,live:!!(cur&&cur.id===o.slot.id&&o.date===occDate(cur,n))}; }
+    if(cur){ const o=opts.find(x=>x.slot.id===cur.id&&x.date===occDate(cur,n)); return {slot:cur,date:occDate(cur,n),day:'today',live:true}; }
+    const today=nboDate(0), up=opts.find(x=>x.date>today||toMin(x.slot.start)>n.mins);
+    return up?{...up,live:false}:null;
+  }
+  function runSheet(n,cur){
+    const t=rsTarget(n,cur), opts=rsOptions(n);
+    put('rsShow',opts.map(o=>{ const v=o.slot.id+'|'+o.date, on=cur&&cur.id===o.slot.id&&o.date===occDate(cur,n); return `<option value="${esc(v)}">${esc(o.slot.title)} ${o.slot.start}-${o.slot.end} (${o.day})${on?' - ON AIR':''}</option>`; }).join('')||'<option value="">No live shows today or tomorrow</option>');
+    if(t&&$('rsShow').value!==t.slot.id+'|'+t.date) $('rsShow').value=t.slot.id+'|'+t.date;
+    if(!t){ put('rsList','<p class="hint">No live show to prepare. Add shows in the schedule first.</p>'); return; }
+    hdRestore(t);
+    const k=rsKey(t), done=LS(k,{});
+    put('rsList',(t.live?'':`<p class="hint">Preparing for <b>${esc(t.slot.title)}</b> (${esc(fmtD(t.date))}, ${t.slot.start}). Your segments and ticks are saved and ready when the show starts.</p>`)+rsTpl().map((x,i)=>`<div class="hc-chk ${done[i]?'done':''}"><input type="checkbox" data-rs="${i}" ${done[i]?'checked':''}><span>${esc(x)}</span><button class="btn small" data-rsdel="${i}" title="Remove">&times;</button></div>`).join(''));
+  }
+  $('rsShow').onchange=()=>{ rsPick=$('rsShow').value; dash(); };
   $('rsList').onclick=e=>{
-    const n=nowNbo(), cur=curShow(), k=rsKey(cur,n); if(!k) return;
+    const n=nowNbo(), cur=curShow(), t=rsTarget(n,cur), k=rsKey(t); if(!k) return;
     const c=e.target.closest('[data-rs]'), d=e.target.closest('[data-rsdel]');
     if(c){ const done=LS(k,{}); done[c.dataset.rs]=c.checked; LSset(k,done); runSheet(n,cur); hdQueue(); }
-    if(d){ const t=rsTpl().slice(); t.splice(+d.dataset.rsdel,1); LSset('kur_rs_tpl',t); LSset(k,{}); runSheet(n,cur); hdQueue(); }
+    if(d){ const tp=rsTpl().slice(); tp.splice(+d.dataset.rsdel,1); LSset('kur_rs_tpl',tp); LSset(k,{}); runSheet(n,cur); hdQueue(); }
   };
   $('rsAdd').onclick=()=>{ const v=$('rsNew').value.trim(); if(!v) return; LSset('kur_rs_tpl',[...rsTpl(),v.slice(0,60)]); $('rsNew').value=''; runSheet(nowNbo(),curShow()); hdQueue(); };
   $('rsNew').onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); $('rsAdd').click(); } };
-  $('rsReset').onclick=()=>{ const n=nowNbo(), cur=curShow(), k=rsKey(cur,n); if(k){ LSset(k,{}); runSheet(n,cur); hdQueue(); } };
+  $('rsReset').onclick=()=>{ const n=nowNbo(), cur=curShow(), k=rsKey(rsTarget(n,cur)); if(k){ LSset(k,{}); runSheet(n,cur); hdQueue(); } };
   (function cleanRs(){ try{ const old=nboDate(-7); Object.keys(localStorage).forEach(k=>{ if(k.startsWith('kur_rs_')&&k!=='kur_rs_tpl'){ const d=k.split('|')[1]||''; if(d&&d<old) localStorage.removeItem(k); } }); }catch(e){} })();
 
   /* today's schedule */
@@ -231,11 +250,11 @@
   const hdLoaded={};
   function hdQueue(withPost){
     if(!USE_DB||!KUDB.signedIn()||!myEmail()) return;
-    const n=nowNbo(), cur=curShow(); if(!cur) return;
-    const date=occDate(cur,n), key=cur.id+'|'+date;
+    const n=nowNbo(), t=rsTarget(n,curShow()); if(!t) return;
+    const date=t.date, key=t.slot.id+'|'+date;
     if(hdPostFor!==key){ hdPostFor=key; hdPost=''; }
     if(withPost) hdPost=$('spText').value;
-    hdCtx={slot:cur,date};
+    hdCtx={slot:t.slot,date};
     clearTimeout(hdT); hdT=setTimeout(hdFlush,3000);
   }
   async function hdFlush(){
@@ -245,17 +264,17 @@
       editor_email:em, editor_name:$('hsName').value.trim().slice(0,40), checks:LS(k,{}), items:rsTpl(), post:hdPost.slice(0,600), updated_at:new Date().toISOString()};
     try{ await KUDB.saveHostActivity(row); }catch(e){ hdCtx=c; clearTimeout(hdT); hdT=setTimeout(hdFlush,20000); }
   }
-  async function hdRestore(cur,n){
-    const k=rsKey(cur,n), em=myEmail();
+  async function hdRestore(t){
+    const k=rsKey(t), em=myEmail(), cur=t.slot, n=null;
     if(!USE_DB||!em||!KUDB.signedIn()||Date.now()-hdLoaded[k]<30000) return;
     hdLoaded[k]=Date.now();
     try{
-      const date=occDate(cur,n), rows=await KUDB.getHostActivity(cur.id+'|'+date+'|'+em), r=rows&&rows[0];
+      const date=t.date, rows=await KUDB.getHostActivity(cur.id+'|'+date+'|'+em), r=rows&&rows[0];
       hdLoaded[k]=Infinity; if(!r) return;
       if(Array.isArray(r.items)&&r.items.length&&localStorage.getItem('kur_rs_tpl')===null) LSset('kur_rs_tpl',r.items);
       if(r.checks&&localStorage.getItem(k)===null) LSset(k,r.checks);
       if(r.post&&!spDirty){ hdPost=r.post; hdPostFor=cur.id+'|'+date; $('spText').value=r.post; spDirty=true; social_links(); }
-      runSheet(n,cur);
+      runSheet(nowNbo(),curShow());
     }catch(e){}
   }
   window.addEventListener('beforeunload',()=>{ if(hdCtx) hdFlush(); });
