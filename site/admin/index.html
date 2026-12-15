@@ -102,6 +102,26 @@ footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-s
 .hint{font-size:12px;color:var(--muted)}
 .snotes{margin-top:8px;padding:8px 12px;border-radius:10px;background:rgba(242,183,5,.14);font-size:13px}.snotes p{margin:2px 0;color:var(--text)}.snotes a{color:#b36b00;text-decoration:underline}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.hc-clock{border-radius:16px;padding:14px 18px;margin-bottom:14px;background:var(--panel);border:1px solid var(--line);display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.hc-clock .t{font-size:40px;font-weight:800;letter-spacing:1px;font-variant-numeric:tabular-nums;line-height:1}
+.hc-clock .m{flex:1;min-width:200px;font-size:14px}
+.hc-bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:8px}
+.hc-bar i{display:block;height:100%;width:0;background:var(--accent);transition:width 1s linear}
+.hc-clock.warn{background:#ffe3df;border-color:#d62b2b}.hc-clock.warn .t{color:#d62b2b}.hc-clock.warn .hc-bar i{background:#d62b2b}
+.hc-clock.warn .t{animation:hcp 1s infinite}@keyframes hcp{50%{opacity:.55}}
+.hc-sec{margin:22px 0 6px;font-size:17px}
+.hc-slot{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0 0 6px;font-size:14px;background:#fff}
+.hc-slot.on{border-color:var(--accent);background:#fff8dc}.hc-slot.past{opacity:.5}
+.hc-slot .tm{min-width:92px;font-weight:700;font-variant-numeric:tabular-nums}
+.hc-q{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0 0 6px;background:#fff;font-size:14px}
+.hc-q.seen{opacity:.6}.hc-q .b{flex:1;min-width:0;white-space:normal;word-break:break-word}
+.hc-q .tag{display:inline-block;font-size:11px;font-weight:700;border-radius:99px;padding:1px 8px;background:var(--panel2);margin-right:6px}
+.hc-chk{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.hc-chk.done span{text-decoration:line-through;color:var(--muted)}.hc-chk input{width:18px;height:18px}
+.hc-chk span{flex:1}
+.hc-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.hc-row input[type=text]{flex:1;min-width:160px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;font-family:inherit;font-size:14px}
+#spText{width:100%;min-height:110px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-family:inherit;font-size:14px}
 .onair{background:linear-gradient(90deg,rgba(255,77,46,.18),transparent);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:12px 16px;margin-bottom:14px;font-size:14px}
 .onair b{color:#b36b00;margin-right:8px;letter-spacing:1px;font-size:12px}
 .slot{display:flex;gap:14px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
@@ -212,12 +232,31 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
   </div>
 
   <div id="tLive" class="tab">
+    <div class="hc-clock" id="hcBox"><div class="t" id="hcTime">--:--:--</div><div class="m"><div id="hcMsg">Loading...</div><div class="hc-bar"><i id="hcBar"></i></div></div></div>
     <div class="onair" id="odNow"></div>
     <h3 style="margin:14px 0 4px">Show notes <button class="btn small" type="button" id="odEdit">Edit</button></h3><div id="odNotes"></div>
     <h3 style="margin:18px 0 4px">Recording</h3>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="button" id="odToggle">Start recording</button><span id="odRec"></span></div>
     <p class="hint" id="odServer"></p>
-    <h3 style="margin:18px 0 4px">Requests for this show</h3><div id="odReq"></div>
+
+    <h3 class="hc-sec">Request queue <span class="hint" id="qCount"></span></h3><div id="odReq"></div>
+
+    <h3 class="hc-sec">Run sheet</h3>
+    <div id="rsList"></div>
+    <div class="hc-row"><input type="text" id="rsNew" maxlength="60" placeholder="Add a segment, e.g. Traffic update"><button class="btn small" type="button" id="rsAdd">Add</button><button class="btn small" type="button" id="rsReset">Untick all</button></div>
+    <p class="hint">Ticks are saved on this computer and start fresh for every show. Added segments stay for all your shows.</p>
+
+    <h3 class="hc-sec">Today's schedule</h3>
+    <div class="hc-row"><label class="hint" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="hsMine"> My shows only</label><input type="text" id="hsName" maxlength="40" placeholder="Your name as in the schedule"></div>
+    <div id="hsList"></div>
+
+    <h3 class="hc-sec">Quick social post</h3>
+    <textarea id="spText" maxlength="500"></textarea>
+    <div class="hc-row"><button class="btn small primary" type="button" id="spCopy">Copy</button><a class="btn small" id="spWa" target="_blank" rel="noopener">WhatsApp</a><a class="btn small" id="spX" target="_blank" rel="noopener">X / Twitter</a><span class="hint" id="spMsg"></span></div>
+
+    <h3 class="hc-sec">Recent recordings</h3>
+    <div id="hrList"></div>
+    <audio id="hrAudio" controls style="width:100%;margin-top:8px" hidden></audio>
   </div>
 
   <div id="tStories" class="tab" hidden>
