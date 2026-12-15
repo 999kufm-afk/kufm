@@ -61,6 +61,20 @@
   const isStaff = async () => (await rest('rpc/is_staff', { method: 'POST', auth: true, body: {} })) === true;
   const upsertStory = s => rest('stories?on_conflict=id', { method: 'POST', auth: true, prefer: MERGE, body: normStory(s) });
   const deleteStory = id => rest('stories?id=eq.' + encodeURIComponent(id), { method: 'DELETE', auth: true, prefer: MIN });
+  /* host show notes: one site_content row ("show_notes") holding { "<slotId>|<date>": note }. Public read, host/producer/admin write. */
+  async function getShowNotes() {
+    const r = await rest('site_content?key=eq.show_notes&select=value');
+    const v = r && r[0] && r[0].value;
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  }
+  async function saveShowNote(key, note) {
+    const all = await getShowNotes();                      /* read the latest so another host's notes are never overwritten */
+    const cut = Date.now() - 3 * 864e5;
+    Object.keys(all).forEach(k => { const t = Date.parse((all[k] || {}).at); if (!(t > cut)) delete all[k]; });   /* drop notes older than 3 days */
+    if (note) all[key] = note; else delete all[key];
+    await setContent('show_notes', all);
+    return all;
+  }
   const setContent = (key, value) => rest('site_content?on_conflict=key', { method: 'POST', auth: true, prefer: MERGE, body: { key, value, updated_at: new Date().toISOString() } });
   async function addRequest(r) {
     const base = { id: r.id, name: r.name, type: r.type, msg: r.msg };
@@ -117,5 +131,5 @@
     } catch (e) {}
   })();
 
-  window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, setStaffRole, removeStaff, uploadImage };
+  window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, setStaffRole, removeStaff, uploadImage, getShowNotes, saveShowNote };
 })();

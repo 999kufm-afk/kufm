@@ -122,6 +122,7 @@ footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-s
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
 .row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hint{font-size:12px;color:var(--muted)}
+.snotes{margin-top:8px;padding:8px 12px;border-radius:10px;background:rgba(242,183,5,.14);font-size:13px}.snotes p{margin:2px 0;color:var(--text)}.snotes a{color:#b36b00;text-decoration:underline}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .onair{background:linear-gradient(90deg,rgba(255,77,46,.18),transparent);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:12px 16px;margin-bottom:14px;font-size:14px}
 .onair b{color:#b36b00;margin-right:8px;letter-spacing:1px;font-size:12px}
@@ -268,6 +269,7 @@ h1.big .l3{color:var(--accent2);background:linear-gradient(90deg,#f2b705,#ff8a00
 .dock .np:hover span{animation-play-state:paused}
 @keyframes npscroll{from{transform:translateX(0)}to{transform:translateX(-100%)}}
 .dock #status{color:#aab0c8;margin-top:3px;min-height:16px;font-size:12px}
+.dock .npnote{color:var(--accent);font-size:12px;font-weight:600;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .d-tune{min-width:0}
 .d-freq{display:flex;align-items:baseline;justify-content:center;gap:12px;line-height:1}
 .d-freq span{font-size:13px;font-weight:700;letter-spacing:.14em;color:#aab0c8}
@@ -359,6 +361,7 @@ h1.big .l3{color:var(--accent2);background:linear-gradient(90deg,#f2b705,#ff8a00
           <div class="d-txt">
             <div class="d-on"><i class="live-dot"></i> Live on air</div>
             <div class="np" id="np"><span id="npt">KU Radio live stream</span></div>
+            <div class="npnote" id="npNote" hidden></div>
             <div id="status"></div>
           </div>
         </div>
@@ -1023,15 +1026,38 @@ function daysLabel(d){
   if(a==='0,6') return 'Weekends';
   return [1,2,3,4,5,6,0].filter(x=>d.includes(x)).map(x=>DAYS[x]).join(', ');
 }
+/* ---------- host show notes (site_content key "show_notes": no new SQL) ---------- */
+let SHOW_NOTES={};
+function liveNote(slot,n){
+  if(!slot) return null;
+  const x=SHOW_NOTES[slot.id+'|'+occDate(slot,n||nowNbo())];
+  return x&&(x.topic||x.guests||x.notes||x.link)?x:null;
+}
+function noteHtml(x){
+  if(!x) return '';
+  const l=safeUrl(x.link);
+  return '<div class="snotes">'+(x.topic?'<p><b>Today:</b> '+esc(x.topic)+'</p>':'')+(x.guests?'<p><b>In the studio:</b> '+esc(x.guests)+'</p>':'')+(x.notes?'<p>'+esc(x.notes).replace(/\n/g,'<br>')+'</p>':'')+(l?'<p><a href="'+esc(l)+'" target="_blank" rel="noopener">More on this</a></p>':'')+'</div>';
+}
+function renderNpNote(cur,n){
+  const el=$('npNote'); if(!el) return;
+  const x=liveNote(cur,n), t=x?[x.topic,x.guests?'With '+x.guests:''].filter(Boolean).join(' · '):'';
+  el.textContent=t; el.hidden=!t;
+}
+async function pollNotes(){
+  if(document.hidden||!KUDB.enabled) return;
+  try{ SHOW_NOTES=(await KUDB.getShowNotes())||{}; }catch(e){ return; }
+  tick();
+}
 let viewDay=nowNbo().day;
 function renderSchedule(){
   const n=nowNbo(), cur=data.slots.find(x=>slotActive(x,n)), nx=nextSlot(n);
   $('onair').innerHTML=(cur?`<b>ON AIR NOW</b> ${esc(cur.title)}${cur.host?' with '+esc(cur.host):''} (${cur.start}-${cur.end})`:'<b>ON AIR</b> KU Radio 99.9 FM')+(nx?` &nbsp;<span class="meta">Up next: ${esc(nx.slot.title)} at ${nx.slot.start}</span>`:'');
+  if(cur) $('onair').innerHTML+=noteHtml(liveNote(cur,n));
   $('dayTabs').innerHTML=[1,2,3,4,5,6,0].map(d=>`<button class="btn small ${d===viewDay?'on':''}" data-day="${d}">${DAYS[d]}${d===n.day?' (today)':''}</button>`).join('');
   const list=data.slots.filter(x=>x.days.includes(viewDay)).sort((a,b)=>toMin(a.start)-toMin(b.start));
   $('slotList').innerHTML=list.length?list.map(x=>{
     const on=cur&&cur.id===x.id&&viewDay===n.day;
-    return `<div class="slot ${on?'on':''}"><div class="t">${x.start}<br><small>${x.end}</small></div><div class="info"><h3>${esc(x.title)} ${on?'<span class="badge">ON AIR</span>':''}</h3><p>${esc(x.host?'with '+x.host+' · ':'')}${x.type==='rec'?'Recorded show':'Live'}</p>${x.desc?`<p>${esc(x.desc)}</p>`:''}</div><button class="btn small ${on?'primary':''}" data-listen="${x.id}">${on?'Listen now':(x.type==='rec'?'Play recording':'Listen')}</button></div>`;
+    return `<div class="slot ${on?'on':''}"><div class="t">${x.start}<br><small>${x.end}</small></div><div class="info"><h3>${esc(x.title)} ${on?'<span class="badge">ON AIR</span>':''}</h3><p>${esc(x.host?'with '+x.host+' · ':'')}${x.type==='rec'?'Recorded show':'Live'}</p>${x.desc?`<p>${esc(x.desc)}</p>`:''}${on?noteHtml(liveNote(x,n)):''}</div><button class="btn small ${on?'primary':''}" data-listen="${x.id}">${on?'Listen now':(x.type==='rec'?'Play recording':'Listen')}</button></div>`;
   }).join(''):'<div class="empty">No shows scheduled for this day.</div>';
 }
 $('dayTabs').onclick=e=>{ const b=e.target.closest('[data-day]'); if(!b) return; viewDay=+b.dataset.day; renderSchedule(); };
@@ -1055,7 +1081,7 @@ $('slotList').onclick=async e=>{
 function tick(){
   const n=nowNbo(), cur=data.slots.find(x=>slotActive(x,n));
   $('npt').textContent=cur?(cur.title+(cur.host?' with '+cur.host:'')):'KU Radio live stream';
-  renderSchedule();
+  renderSchedule(); renderNpNote(cur,n);
   if(live){ const k=cur?cur.id+cur.type+(cur.showId||''):'live'; if(k!==stKey) startStation(); }
 }
 $('slDays').innerHTML=[1,2,3,4,5,6,0].map(d=>`<label><input type="checkbox" value="${d}"> ${DAYS[d]}</label>`).join('');
@@ -1293,6 +1319,7 @@ if(!IS_ADMIN && KUDB.enabled){ try{ const c=JSON.parse(localStorage.getItem('kur
 renderStories(); renderShows(); renderTeam(); renderEvents(); renderSocials(); renderLive(); fillSettings(); renderRecNext(); tick(); setInterval(tick,15000); routeStory();
 /* public site: load published content so every visitor sees staff updates (Supabase, with site-data.json as a fallback) */
 function applyRemote(d){
+  if(d&&d.show_notes&&typeof d.show_notes==='object') SHOW_NOTES=d.show_notes;
   if(d.settings&&d.settings.live&&Array.isArray(d.settings.live.streams)) data.settings=d.settings;
   if(Array.isArray(d.slots)) data.slots=d.slots;
   if(Array.isArray(d.team)) data.team=d.team;
@@ -1317,6 +1344,7 @@ async function loadRemote(){
   }catch(e){}
 }
 loadRemote();
+if(KUDB.enabled&&/^https?:$/.test(location.protocol)) setInterval(pollNotes,30000);   /* host notes go live without a page reload */
 
 /* ---------- mini player (bottom bar) ---------- */
 const mini=$('mini'), miniBtn=$('miniBtn'), miniVol=$('miniVol'), miniMute=$('miniMute'), miniNp=$('miniNp');
