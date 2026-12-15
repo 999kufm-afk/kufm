@@ -392,7 +392,7 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
   </div>
 
   <div id="tAccess" class="tab" hidden>
-    <p class="hint" style="margin-bottom:10px">First create their login in Supabase (Authentication, Users, Add user, with a password), then add their email here with a role. They sign in at this page with <b>email + password</b> and see only the dashboard for their role. <b>Admin</b>: everything. <b>Host</b>: requests, show notes, recording. <b>Producer</b>: same as host, to help run the show. <b>Editor</b>: stories, events and team page.</p>
+    <p class="hint" style="margin-bottom:10px">First create their login in Supabase (Authentication, Users, Add user, with a password), then add their email here with a role. The <b>Name</b> decides which shows a host can work on (it must match the Host text in the schedule). To give a show to a new host, just change the name in the list. They sign in at this page with <b>email + password</b> and see only the dashboard for their role. <b>Admin</b>: everything. <b>Host</b>: requests, show notes, recording. <b>Producer</b>: same as host, to help run the show. <b>Editor</b>: stories, events and team page.</p>
     <form id="accForm" style="max-width:none">
       <div class="two"><label class="f">Email<input id="acEmail" type="email" required placeholder="name@example.com"></label><label class="f">Name<input id="acName" placeholder="Their name"></label></div>
       <label class="f">Role<select id="acRole"><option value="host">Host</option><option value="producer">Producer</option><option value="editor">Editor</option><option value="admin">Admin</option></select></label>
@@ -1097,13 +1097,15 @@ async function loadAccess(){
   if(!USE_DB){ $('acList').innerHTML='<p class="hint">Staff access needs the online backend.</p>'; return; }
   try{
     const rows=await KUDB.listStaff(), me=KUDB.email().toLowerCase();
-    $('acList').innerHTML=rows.map(p=>`<div class="row"><span>${esc(p.name||p.email)}<br><span class="hint">${esc(p.email)}</span></span><span style="white-space:nowrap"><select data-acrole="${esc(p.email)}">${['admin','host','producer','editor'].map(r=>`<option value="${r}" ${p.role===r?'selected':''}>${r[0].toUpperCase()+r.slice(1)}</option>`).join('')}</select> ${p.email.toLowerCase()===me?'':`<button class="btn small danger" data-acdel="${esc(p.email)}">Remove</button>`}</span></div>`).join('')||'<p class="hint">Nobody yet.</p>';
+    $('acList').innerHTML=rows.map(p=>`<div class="row"><span><input data-acname="${esc(p.email)}" value="${esc(p.name||'')}" placeholder="Host name" maxlength="80" style="padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:14px;width:100%;max-width:240px"><br><span class="hint">${esc(p.email)}</span></span><span style="white-space:nowrap"><select data-acrole="${esc(p.email)}">${['admin','host','producer','editor'].map(r=>`<option value="${r}" ${p.role===r?'selected':''}>${r[0].toUpperCase()+r.slice(1)}</option>`).join('')}</select> ${p.email.toLowerCase()===me?'':`<button class="btn small danger" data-acdel="${esc(p.email)}">Remove</button>`}</span></div>`).join('')||'<p class="hint">Nobody yet.</p>';
   }catch(err){ $('acList').innerHTML='<p class="hint">Could not load: '+esc(err.message||err)+' (run supabase/step1-roles-and-requests.sql first).</p>'; }
 }
 $('accForm').onsubmit=async e=>{ e.preventDefault(); $('acNote').textContent='Adding...';
   try{ await KUDB.addStaff($('acEmail').value,$('acName').value.trim(),$('acRole').value); $('accForm').reset(); $('acNote').textContent='Added. They sign in with the email and password you created for them in Supabase.'; loadAccess(); }
   catch(err){ $('acNote').textContent=err.message||'Could not add.'; } };
-$('acList').onchange=async e=>{ const s=e.target.closest('[data-acrole]'); if(!s) return;
+$('acList').onchange=async e=>{ const nm=e.target.closest('[data-acname]');
+  if(nm){ try{ await KUDB.setStaffName(nm.dataset.acname,nm.value); $('acNote').textContent='Name saved for '+nm.dataset.acname+'. The host sees the change next time they log in.'; }catch(err){ alert(err.message||err); loadAccess(); } return; }
+  const s=e.target.closest('[data-acrole]'); if(!s) return;
   if(s.dataset.acrole.toLowerCase()===KUDB.email().toLowerCase()&&s.value!=='admin'&&!confirm('Change your own role? You may lose access to this tab.')){ loadAccess(); return; }
   try{ await KUDB.setStaffRole(s.dataset.acrole,s.value); }catch(err){ alert(err.message||err); } loadAccess(); };
 $('acList').onclick=async e=>{ const d=e.target.closest('[data-acdel]'); if(!d||!confirm('Remove '+d.dataset.acdel+' from staff?')) return;
