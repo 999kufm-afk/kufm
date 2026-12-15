@@ -99,6 +99,7 @@ footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-s
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
 .row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hint{font-size:12px;color:var(--muted)}
+.snotes{margin-top:8px;padding:8px 12px;border-radius:10px;background:rgba(242,183,5,.14);font-size:13px}.snotes p{margin:2px 0;color:var(--text)}.snotes a{color:#b36b00;text-decoration:underline}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .onair{background:linear-gradient(90deg,rgba(255,77,46,.18),transparent);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:12px 16px;margin-bottom:14px;font-size:14px}
 .onair b{color:#b36b00;margin-right:8px;letter-spacing:1px;font-size:12px}
@@ -198,6 +199,7 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
     <button class="btn small on" data-tab="tStories" data-roles="admin,editor">Stories</button>
     <button class="btn small" data-tab="tShows" data-roles="admin">Recorded shows</button>
     <button class="btn small" data-tab="tTime" data-roles="admin">Schedule</button>
+    <button class="btn small" data-tab="tNotes" data-roles="admin,host,producer">Show notes</button>
     <button class="btn small" data-tab="tRec" data-roles="admin,host,producer">Recorder</button>
     <button class="btn small" data-tab="tTeam" data-roles="admin,editor">Team</button>
     <button class="btn small" data-tab="tEvents" data-roles="admin,editor">Events</button>
@@ -262,6 +264,21 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
     <h3 style="margin:22px 0 4px">Programme Schedule</h3>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 10px"><button class="btn small" type="button" id="autoAllOn">Auto-record ALL live shows</button><button class="btn small" type="button" id="autoAllOff">Turn auto-record off for all</button></div>
     <div id="slList"></div>
+  </div>
+
+  <div id="tNotes" class="tab" hidden>
+    <p class="hint" style="margin-bottom:10px">Details for the show on air. They appear on the website player, the schedule and the on-air dashboard within about 30 seconds. Notes belong to one show on one day and disappear from the site when that show ends.</p>
+    <div class="onair" id="ntOn" style="margin-bottom:12px"></div>
+    <form id="noteForm" style="max-width:none">
+      <label class="f">Show<select id="ntSlot"></select></label>
+      <label class="f">Topic of the day<input id="ntTopic" maxlength="120" placeholder="e.g. Back to campus: what is new this semester"></label>
+      <label class="f">Guests / who is in the studio<input id="ntGuests" maxlength="120" placeholder="e.g. Dr. Wanjiru from the Careers Office"></label>
+      <label class="f">Notes for listeners (what is coming up, shout-outs, how to reach the studio)<textarea id="ntNotes" maxlength="600" style="min-height:90px"></textarea></label>
+      <label class="f">Link (optional)<input id="ntLink" placeholder="https://..."></label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn primary" type="submit" id="ntSave">Publish notes</button> <button class="btn" type="button" id="ntClear">Clear notes</button> <span class="hint" id="ntMsg"></span></div>
+    </form>
+    <h3 style="margin:22px 0 4px">How listeners see it</h3>
+    <div id="ntPreview"></div>
   </div>
 
   <div id="tRec" class="tab" hidden>
@@ -674,6 +691,7 @@ document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.tab').forEach(t=>t.hidden=(t.id!==b.dataset.tab));
   if(b.dataset.tab==='tAccess') loadAccess();
   if(b.dataset.tab==='tReq') refreshRequests();
+  if(b.dataset.tab==='tNotes') openNotes();
 });
 function renderAdmin(){
   $('stList').innerHTML = data.stories.map(s=>`<div class="row"><span>${esc(s.title)}</span><span><button class="btn small" data-cplink="${s.id}">Copy link</button> <button class="btn small" data-edit="${s.id}">Edit</button> <button class="btn small danger" data-delst="${s.id}">Delete</button></span></div>`).join('') || '<p class="hint">None yet.</p>';
@@ -782,15 +800,38 @@ function daysLabel(d){
   if(a==='0,6') return 'Weekends';
   return [1,2,3,4,5,6,0].filter(x=>d.includes(x)).map(x=>DAYS[x]).join(', ');
 }
+/* ---------- host show notes (site_content key "show_notes": no new SQL) ---------- */
+let SHOW_NOTES={};
+function liveNote(slot,n){
+  if(!slot) return null;
+  const x=SHOW_NOTES[slot.id+'|'+occDate(slot,n||nowNbo())];
+  return x&&(x.topic||x.guests||x.notes||x.link)?x:null;
+}
+function noteHtml(x){
+  if(!x) return '';
+  const l=safeUrl(x.link);
+  return '<div class="snotes">'+(x.topic?'<p><b>Today:</b> '+esc(x.topic)+'</p>':'')+(x.guests?'<p><b>In the studio:</b> '+esc(x.guests)+'</p>':'')+(x.notes?'<p>'+esc(x.notes).replace(/\n/g,'<br>')+'</p>':'')+(l?'<p><a href="'+esc(l)+'" target="_blank" rel="noopener">More on this</a></p>':'')+'</div>';
+}
+function renderNpNote(cur,n){
+  const el=$('npNote'); if(!el) return;
+  const x=liveNote(cur,n), t=x?[x.topic,x.guests?'With '+x.guests:''].filter(Boolean).join(' · '):'';
+  el.textContent=t; el.hidden=!t;
+}
+async function pollNotes(){
+  if(document.hidden||!KUDB.enabled) return;
+  try{ SHOW_NOTES=(await KUDB.getShowNotes())||{}; }catch(e){ return; }
+  tick();
+}
 let viewDay=nowNbo().day;
 function renderSchedule(){
   const n=nowNbo(), cur=data.slots.find(x=>slotActive(x,n)), nx=nextSlot(n);
   $('onair').innerHTML=(cur?`<b>ON AIR NOW</b> ${esc(cur.title)}${cur.host?' with '+esc(cur.host):''} (${cur.start}-${cur.end})`:'<b>ON AIR</b> KU Radio 99.9 FM')+(nx?` &nbsp;<span class="meta">Up next: ${esc(nx.slot.title)} at ${nx.slot.start}</span>`:'');
+  if(cur) $('onair').innerHTML+=noteHtml(liveNote(cur,n));
   $('dayTabs').innerHTML=[1,2,3,4,5,6,0].map(d=>`<button class="btn small ${d===viewDay?'on':''}" data-day="${d}">${DAYS[d]}${d===n.day?' (today)':''}</button>`).join('');
   const list=data.slots.filter(x=>x.days.includes(viewDay)).sort((a,b)=>toMin(a.start)-toMin(b.start));
   $('slotList').innerHTML=list.length?list.map(x=>{
     const on=cur&&cur.id===x.id&&viewDay===n.day;
-    return `<div class="slot ${on?'on':''}"><div class="t">${x.start}<br><small>${x.end}</small></div><div class="info"><h3>${esc(x.title)} ${on?'<span class="badge">ON AIR</span>':''}</h3><p>${esc(x.host?'with '+x.host+' · ':'')}${x.type==='rec'?'Recorded show':'Live'}</p>${x.desc?`<p>${esc(x.desc)}</p>`:''}</div><button class="btn small ${on?'primary':''}" data-listen="${x.id}">${on?'Listen now':(x.type==='rec'?'Play recording':'Listen')}</button></div>`;
+    return `<div class="slot ${on?'on':''}"><div class="t">${x.start}<br><small>${x.end}</small></div><div class="info"><h3>${esc(x.title)} ${on?'<span class="badge">ON AIR</span>':''}</h3><p>${esc(x.host?'with '+x.host+' · ':'')}${x.type==='rec'?'Recorded show':'Live'}</p>${x.desc?`<p>${esc(x.desc)}</p>`:''}${on?noteHtml(liveNote(x,n)):''}</div><button class="btn small ${on?'primary':''}" data-listen="${x.id}">${on?'Listen now':(x.type==='rec'?'Play recording':'Listen')}</button></div>`;
   }).join(''):'<div class="empty">No shows scheduled for this day.</div>';
 }
 $('dayTabs').onclick=e=>{ const b=e.target.closest('[data-day]'); if(!b) return; viewDay=+b.dataset.day; renderSchedule(); };
@@ -814,7 +855,7 @@ $('slotList').onclick=async e=>{
 function tick(){
   const n=nowNbo(), cur=data.slots.find(x=>slotActive(x,n));
   $('np').textContent=cur?('On air: '+cur.title+(cur.host?' with '+cur.host:'')):'KU Radio live stream';
-  renderSchedule();
+  renderSchedule(); renderNpNote(cur,n);
   if(live){ const k=cur?cur.id+cur.type+(cur.showId||''):'live'; if(k!==stKey) startStation(); }
 }
 $('slDays').innerHTML=[1,2,3,4,5,6,0].map(d=>`<label><input type="checkbox" value="${d}"> ${DAYS[d]}</label>`).join('');
@@ -1098,6 +1139,57 @@ $('rcToggle').onclick=async()=>{
 };
 window.addEventListener('beforeunload',e=>{ if(REC.on){ e.preventDefault(); e.returnValue=''; } });
 setInterval(recTick,5000);
+
+/* ---------- host show notes (admin tab) ---------- */
+const ntMsg=(t,bad)=>{ $('ntMsg').textContent=t||''; $('ntMsg').style.color=bad?'#d62b2b':''; };
+function ntList(){
+  const n=nowNbo();
+  return (data.slots||[]).filter(x=>x.type!=='rec'&&x.start&&x.end&&(slotActive(x,n)||(x.days||[]).includes(n.day))).sort((a,b)=>toMin(a.start)-toMin(b.start));
+}
+const ntCur=()=>ntList().find(x=>x.id===$('ntSlot').value)||null;
+function fillNoteFields(){
+  const s=ntCur(), n=nowNbo(), x=s?(SHOW_NOTES[s.id+'|'+occDate(s,n)]||{}):{};
+  $('ntTopic').value=x.topic||''; $('ntGuests').value=x.guests||''; $('ntNotes').value=x.notes||''; $('ntLink').value=x.link||'';
+  $('ntPreview').innerHTML=liveNote(s,n)?noteHtml(liveNote(s,n)):'<p class="hint">Nothing published for this show today.</p>';
+  ntMsg(x.at?'Last published '+fmtT(x.at)+'.':'');
+}
+function renderNoteForm(){
+  const n=nowNbo(), list=ntList(), on=list.find(x=>slotActive(x,n));
+  $('ntOn').innerHTML=on?`<b>ON AIR NOW</b> ${esc(on.title)}${on.host?' with '+esc(on.host):''} (${on.start}-${on.end})`:'<b>OFF AIR</b> No live show right now. You can prepare notes for a show later today.';
+  const prev=$('ntSlot').value;
+  $('ntSlot').innerHTML=list.map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${x.start}-${x.end})${on&&on.id===x.id?' - ON AIR':''}</option>`).join('');
+  if(!list.length){ $('ntSlot').innerHTML='<option value="">No live show scheduled today</option>'; }
+  const next=list.find(x=>toMin(x.start)>n.mins);
+  const pick=(prev&&list.some(x=>x.id===prev))?prev:(on?on.id:(next?next.id:(list.length?list[list.length-1].id:'')));
+  $('ntSlot').value=pick; fillNoteFields();
+}
+async function openNotes(){
+  if(!USE_DB){ ntMsg('Show notes need the online backend (see config.js).',true); return; }
+  try{ SHOW_NOTES=(await KUDB.getShowNotes())||{}; }catch(e){ ntMsg('Could not load notes: '+(e.message||e),true); }
+  renderNoteForm();
+}
+$('ntSlot').onchange=fillNoteFields;
+async function saveNote(clear){
+  if(!USE_DB){ ntMsg('Show notes need the online backend.',true); return; }
+  const s=ntCur(); if(!s){ ntMsg('Pick a show first.',true); return; }
+  const date=occDate(s,nowNbo()), key=s.id+'|'+date;
+  let note=null;
+  if(!clear){
+    const link=$('ntLink').value.trim();
+    if(link&&!safeUrl(link)){ ntMsg('The link must start with https://',true); return; }
+    note={slot_id:s.id,date,title:s.title,topic:$('ntTopic').value.trim().slice(0,120),guests:$('ntGuests').value.trim().slice(0,120),notes:$('ntNotes').value.trim().slice(0,600),link:link.slice(0,300),at:new Date().toISOString()};
+    if(!note.topic&&!note.guests&&!note.notes&&!note.link){ ntMsg('Write something first, or use Clear notes.',true); return; }
+  }
+  $('ntSave').disabled=true; $('ntClear').disabled=true; ntMsg(clear?'Removing...':'Publishing...');
+  try{
+    SHOW_NOTES=await KUDB.saveShowNote(key,note);
+    fillNoteFields(); tick();
+    ntMsg(clear?'Notes removed from the site.':'Published at '+fmtT(note.at)+'. Listeners can see it now.');
+  }catch(err){ ntMsg('Could not publish: '+(err.message||err),true); }
+  $('ntSave').disabled=false; $('ntClear').disabled=false;
+}
+$('noteForm').onsubmit=e=>{ e.preventDefault(); saveNote(false); };
+$('ntClear').onclick=()=>{ if(confirm('Remove the notes for this show from the site?')) saveNote(true); };
 
 renderStories(); renderShows(); renderTeam(); renderEvents(); renderSocials(); renderLive(); fillSettings(); renderRecNext(); tick(); setInterval(tick,15000);
 /* public site: load published content (site-data.json) so every visitor sees staff updates */
