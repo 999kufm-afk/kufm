@@ -149,11 +149,11 @@
       img.src = u;
     });
   }
-  async function uploadImage(file) {
+  async function uploadImage(file, folder) {
     const tok = await token(); if (!tok) throw new Error('Not signed in. Please log in again.');
     const blob = await shrink(file);
     const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[blob.type] || 'jpg';
-    const path = 'stories/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.' + ext;
+    const path = (folder || 'stories') + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.' + ext;
     const r = await fetch(BASE + '/storage/v1/object/story-images/' + path, { method: 'POST', headers: { apikey: ANON, Authorization: 'Bearer ' + tok, 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
     if (!r.ok) { let m = ''; try { m = (await r.json()).message; } catch (e) {} throw new Error(m || ('Upload failed (' + r.status + ')')); }
     return BASE + '/storage/v1/object/public/story-images/' + path;
@@ -172,5 +172,5 @@
     } catch (e) {}
   })();
 
-  window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, myName, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, createStaffLogin, setStaffPassword, setStaffRole, setStaffName, removeStaff, uploadImage, getShowNotes, saveShowNote, publishRecording, listRecordingNow, saveHostActivity, listRunsheets, saveRunsheet, deleteRunsheet, getHostActivity, listHostActivity };
+  window.KUDB = { rest, enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, myName, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, createStaffLogin, setStaffPassword, setStaffRole, setStaffName, removeStaff, uploadImage, getShowNotes, saveShowNote, publishRecording, listRecordingNow, saveHostActivity, listRunsheets, saveRunsheet, deleteRunsheet, getHostActivity, listHostActivity };
 })();

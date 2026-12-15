@@ -218,7 +218,7 @@
     if(cur){
       t='ON AIR NOW on KU Radio 99.9 FM: '+cur.title+(cur.host?' with '+cur.host:'')+'.'+(note&&note.topic?'\nToday: '+note.topic:'')+(note&&note.guests?'\nIn the studio: '+note.guests:'')+'\nListen live: '+siteUrl();
     }else if(nx){
-      t='Coming up on KU Radio 99.9 FM at '+nx.slot.start+': '+nx.slot.title+(nx.slot.host?' with '+nx.slot.host:'')+'.\nListen live: '+siteUrl();
+      t='Coming up on KU Radio 99.9 FM at '+nx.slot.start+': '+nx.slot.title+(nx.slot.host?' with '+nx.slot.host:'')+'.\nSee the show: '+siteUrl().replace(/\/+$/,'')+'/show/'+nx.slot.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'/';
     }else t='KU Radio 99.9 FM. Listen live: '+siteUrl();
     if(t!==spSrc){ spSrc=t; if(!spDirty||document.activeElement!==$('spText')){ $('spText').value=t; spDirty=false; } social_links(); }
   }

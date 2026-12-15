@@ -412,7 +412,7 @@ h1.big .l3{color:var(--accent2);background:linear-gradient(90deg,#f2b705,#ff8a00
   <section id="schedule">
     <div class="wrap">
       <h2>Programme Schedule</h2>
-      <p class="sub">Monday to Friday on 99.9 FM. Times are East Africa Time. Tap a show to listen.</p>
+      <p class="sub">Monday to Friday on 99.9 FM. Times are East Africa Time. Tap a show name to see its page and posts.</p>
       <div class="onair" id="onair"></div>
       <div class="tabs" id="dayTabs"></div>
       <div id="slotList"></div>
@@ -1049,6 +1049,7 @@ async function pollNotes(){
   tick();
 }
 let viewDay=nowNbo().day;
+const showSlug=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 function renderSchedule(){
   const n=nowNbo(), cur=data.slots.find(x=>slotActive(x,n)), nx=nextSlot(n);
   $('onair').innerHTML=(cur?`<b>ON AIR NOW</b> ${esc(cur.title)}${cur.host?' with '+esc(cur.host):''} (${cur.start}-${cur.end})`:'<b>ON AIR</b> KU Radio 99.9 FM')+(nx?` &nbsp;<span class="meta">Up next: ${esc(nx.slot.title)} at ${nx.slot.start}</span>`:'');
@@ -1057,7 +1058,7 @@ function renderSchedule(){
   const list=data.slots.filter(x=>x.days.includes(viewDay)).sort((a,b)=>toMin(a.start)-toMin(b.start));
   $('slotList').innerHTML=list.length?list.map(x=>{
     const on=cur&&cur.id===x.id&&viewDay===n.day;
-    return `<div class="slot ${on?'on':''}"><div class="t">${x.start}<br><small>${x.end}</small></div><div class="info"><h3>${esc(x.title)} ${on?'<span class="badge">ON AIR</span>':''}</h3><p>${esc(x.host?'with '+x.host+' · ':'')}${x.type==='rec'?'Recorded show':'Live'}</p>${x.desc?`<p>${esc(x.desc)}</p>`:''}${on?noteHtml(liveNote(x,n)):''}</div><button class="btn small ${on?'primary':''}" data-listen="${x.id}">${on?'Listen now':(x.type==='rec'?'Play recording':'Listen')}</button></div>`;
+    return `<div class="slot ${on?'on':''}"><div class="t">${x.start}<br><small>${x.end}</small></div><div class="info"><h3><a href="/show/${showSlug(x.title)}/" target="_blank" style="text-decoration:underline">${esc(x.title)}</a> ${on?'<span class="badge">ON AIR</span>':''}</h3><p>${esc(x.host?'with '+x.host+' · ':'')}${x.type==='rec'?'Recorded show':'Live'}</p>${x.desc?`<p>${esc(x.desc)}</p>`:''}${on?noteHtml(liveNote(x,n)):''}</div><button class="btn small ${on?'primary':''}" data-listen="${x.id}">${on?'Listen now':(x.type==='rec'?'Play recording':'Listen')}</button></div>`;
   }).join(''):'<div class="empty">No shows scheduled for this day.</div>';
 }
 $('dayTabs').onclick=e=>{ const b=e.target.closest('[data-day]'); if(!b) return; viewDay=+b.dataset.day; renderSchedule(); };
