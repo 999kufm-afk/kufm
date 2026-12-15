@@ -85,9 +85,32 @@
       await KUDB.publishRecording(blob,t);
       saveTakes(takes().map(x=>x.id===t.id?{...x,uploaded:true}:x));
       say('"'+t.title+'" is now in Recorded shows on the website.');
+      loadMine();
     }catch(err){ say('Upload failed: '+(err.message||err)+' Your copy is still here.'); }
     renderTakes();
   };
+
+  /* ---- my uploads on the website (any computer), with delete ---- */
+  const mine=document.createElement('div'); $('mnList').after(mine);
+  async function loadMine(){
+    if(!USE_DB||!KUDB.signedIn()) return;
+    mine.innerHTML='<h3 style="margin:14px 0 4px">My uploads on the website</h3>';
+    try{
+      const rows=await KUDB.myUploads();
+      mine.innerHTML+=rows.map(r=>`<div class="row"><span>${esc(r.title)} <span class="hint">${esc(fmtD(r.started_at))} ${esc(fmtT(r.started_at))}, ${clock(r.duration_sec||0)}</span></span><button class="btn small danger" data-wipe="${esc(r.id)}">Delete</button></div>`).join('')||'<p class="hint">None yet.</p>';
+    }catch(err){ mine.innerHTML+='<p class="hint">Could not load your uploads: '+esc(err.message||err)+'</p>'; }
+  }
+  mine.onclick=async e=>{
+    const b=e.target.closest('[data-wipe]'); if(!b||!confirm('Delete this recording from the website? This cannot be undone.')) return;
+    const id=b.dataset.wipe; b.disabled=true;
+    try{
+      await KUDB.deleteRecording(id);
+      saveTakes(takes().map(x=>'manual-'+x.id===id?{...x,uploaded:false}:x));
+      data.shows=data.shows.filter(x=>x.recId!==id); save(); renderShows(); renderTakes(); say('Deleted from the website.');
+    }catch(err){ say('Could not delete: '+(err.message||err)); }
+    loadMine();
+  };
+  document.querySelector('[data-tab="tRec"]').addEventListener('click',loadMine);
 
   /* ---- On air view ---- */
   let server=[];

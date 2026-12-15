@@ -60,10 +60,17 @@
   async function deleteRecording(id) {
     const q = 'recordings?id=eq.' + encodeURIComponent(id);
     const row = ((await rest(q + '&select=url', { auth: true })) || [])[0];
-    await rest(q, { method: 'DELETE', auth: true, prefer: MIN });
-    const file = row && String(row.url).split('/object/public/show-audio/')[1];
-    if (file) await fetch(BASE + '/storage/v1/object/show-audio/' + file, { method: 'DELETE', headers: { apikey: ANON, Authorization: 'Bearer ' + await token() } });
+    if (!row) return;   /* already gone */
+    /* file first: the host delete rule for the file only works while the row still exists */
+    const file = String(row.url).split('/object/public/show-audio/')[1];
+    if (file) {
+      const r = await fetch(BASE + '/storage/v1/object/show-audio/' + file, { method: 'DELETE', headers: { apikey: ANON, Authorization: 'Bearer ' + await token() } });
+      if (!r.ok) { const t = await r.text(); if (r.status !== 404 && !/not.?found/i.test(t)) throw new Error('The audio file could not be deleted (' + r.status + ').'); }
+    }
+    const gone = await rest(q, { method: 'DELETE', auth: true, prefer: 'return=representation' });
+    if (!gone || !gone.length) throw new Error('You can only delete your own manual uploads.');
   }
+  const myUploads = () => rest('recordings?select=id,title,started_at,duration_sec&tag=eq.manual&uploaded_by=eq.' + encodeURIComponent(((getSess() || {}).email || '').toLowerCase()) + '&order=started_at.desc&limit=50', { auth: true });
   /* manual recording from the studio PC: file to Storage, then a row the public site lists */
   async function publishRecording(blob, t) {
     const tok = await token(); if (!tok) throw new Error('Not signed in. Please log in again.');
@@ -172,5 +179,5 @@
     } catch (e) {}
   })();
 
-  window.KUDB = { rest, enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, myName, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, createStaffLogin, setStaffPassword, setStaffRole, setStaffName, removeStaff, uploadImage, getShowNotes, saveShowNote, publishRecording, listRecordingNow, saveHostActivity, listRunsheets, saveRunsheet, deleteRunsheet, getHostActivity, listHostActivity };
+  window.KUDB = { myUploads, rest, enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, myName, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, createStaffLogin, setStaffPassword, setStaffRole, setStaffName, removeStaff, uploadImage, getShowNotes, saveShowNote, publishRecording, listRecordingNow, saveHostActivity, listRunsheets, saveRunsheet, deleteRunsheet, getHostActivity, listHostActivity };
 })();
