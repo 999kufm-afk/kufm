@@ -622,7 +622,9 @@ function renderStories(){
   document.addEventListener('click',e=>{ if(!e.target.closest('header')) set(false); });
   window.addEventListener('resize',()=>{ if(innerWidth>1020) set(false); });
 })();
-function storyLink(id){ return /^https?:$/.test(location.protocol) ? location.origin+'/story/'+encodeURIComponent(id)+'/' : location.href.split('#')[0]+'#story='+encodeURIComponent(id); }
+const slugify=t=>{ let s=String(t||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/(\d),(?=\d)/g,'$1').replace(/['\u2019]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,''); if(s.length>60) s=s.slice(0,60).replace(/-[^-]*$/,''); return s.replace(/-+$/,''); };
+const storyPath=s=>{ const sl=slugify(s&&s.title); return '/story/'+(sl?sl+'-':'')+encodeURIComponent(s.id)+'/'; };
+function storyLink(id){ const st=data.stories.find(x=>x.id===id)||{id}; return /^https?:$/.test(location.protocol) ? location.origin+storyPath(st) : location.href.split('#')[0]+'#story='+encodeURIComponent(id); }
 function openStory(id,updateUrl){
   const s=data.stories.find(x=>x.id===id); if(!s) return false;
   $('sCat').textContent=s.category; $('sTitle').textContent=s.title;

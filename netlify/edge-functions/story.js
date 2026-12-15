@@ -20,14 +20,19 @@ async function supabaseCfg(origin) {
   return { url: url.replace(/\/+$/, ""), key };
 }
 
+// Link shape: /story/<title-words>-<id>/  (the id is always the part after the last "-")
+const slugify = (t) =>{ let s=String(t||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/(\d),(?=\d)/g,'$1').replace(/['\u2019]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,''); if(s.length>60) s=s.slice(0,60).replace(/-[^-]*$/,''); return s.replace(/-+$/,''); };
+const storyPath = (s) => { const sl = slugify(s.title); return "/story/" + (sl ? sl + "-" : "") + encodeURIComponent(s.id) + "/"; };
+
 const fmtDate = (d) => { try { return new Date(d).toLocaleDateString("en-KE", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Nairobi" }); } catch (e) { return ""; } };
 
 export default async (request) => {
   const url = new URL(request.url);
   const origin = url.origin;
-  let id = "";
-  try { id = decodeURIComponent(url.pathname.split("/")[2] || ""); } catch (e) {}
-  if (!/^[\w-]{1,64}$/.test(id)) return Response.redirect(origin + "/", 302);
+  let seg = "";
+  try { seg = decodeURIComponent(url.pathname.split("/")[2] || ""); } catch (e) {}
+  if (!/^[\w-]{1,200}$/.test(seg)) return Response.redirect(origin + "/", 302);
+  const id = seg.split("-").pop();
 
   let story = null, more = [];
   try {
@@ -48,6 +53,11 @@ export default async (request) => {
 
   if (!story) return Response.redirect(origin + "/", 302);
 
+  // old or mistyped links (/story/<id>/) go to the readable link
+  const want = storyPath(story);
+  let have = ""; try { have = decodeURIComponent(url.pathname); } catch (e) {}
+  if (have !== want) return Response.redirect(origin + want, 301);
+
   const siteName = "KU Radio 99.9 FM";
   const title = story.title + " | " + siteName;
   const desc = String(story.body || "").replace(/\s+/g, " ").trim().slice(0, 200) || "The Sound of Campus";
@@ -56,11 +66,11 @@ export default async (request) => {
   if (/^https:\/\//i.test(img)) image = img;
   else if (/^\/[^/]/.test(img)) image = origin + img;
   const hasPhoto = /^https:\/\//i.test(img);
-  const canonical = origin + "/story/" + encodeURIComponent(id) + "/";
+  const canonical = origin + want;
 
   const paras = String(story.body || "").trim().split(/\n\s*\n/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
   const moreHtml = more.length
-    ? `<h2 class="mh">More stories</h2><div class="more">${more.map((m) => `<a href="/story/${encodeURIComponent(m.id)}/"><span class="pill">${esc(m.category || "News")}</span><b>${esc(m.title)}</b><small>${esc(fmtDate(m.date))}</small></a>`).join("")}</div>`
+    ? `<h2 class="mh">More stories</h2><div class="more">${more.map((m) => `<a href="${storyPath(m)}"><span class="pill">${esc(m.category || "News")}</span><b>${esc(m.title)}</b><small>${esc(fmtDate(m.date))}</small></a>`).join("")}</div>`
     : "";
 
   const html = `<!doctype html>

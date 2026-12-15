@@ -649,6 +649,8 @@ function renderAdmin(){
   $('shList').innerHTML = data.shows.map(s=>`<div class="row"><span>${esc(s.title)}</span><span>${s.fileKey?`<button class="btn small" data-dl="${s.id}">Download</button> `:''}<button class="btn small" data-editsh="${s.id}">Edit</button> <button class="btn small danger" data-delsh="${s.id}">Delete</button></span></div>`).join('') || '<p class="hint">None yet.</p>';
 }
 function clearStoryForm(){ $('storyForm').reset(); $('stId').value=''; $('stSave').textContent='Publish story'; }
+const slugify=t=>{ let s=String(t||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/(\d),(?=\d)/g,'$1').replace(/['\u2019]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,''); if(s.length>60) s=s.slice(0,60).replace(/-[^-]*$/,''); return s.replace(/-+$/,''); };
+const storyPath=s=>{ const sl=slugify(s&&s.title); return '/story/'+(sl?sl+'-':'')+encodeURIComponent(s.id)+'/'; };
 $('stReset').onclick=clearStoryForm;
 if(USE_DB) $('stUpWrap').hidden=false;
 $('stImgFile').onchange=async e=>{
@@ -668,7 +670,7 @@ $('storyForm').onsubmit=e=>{
 };
 $('stList').onclick=async e=>{
   const ed=e.target.closest('[data-edit]'), del=e.target.closest('[data-delst]'), cp=e.target.closest('[data-cplink]');
-  if(cp){ const url=location.origin+'/story/'+encodeURIComponent(cp.dataset.cplink)+'/'; try{ await navigator.clipboard.writeText(url); cp.textContent='Copied'; setTimeout(()=>cp.textContent='Copy link',1500); }catch(err){ window.prompt('Copy this link:',url); } return; }
+  if(cp){ const st=data.stories.find(x=>x.id===cp.dataset.cplink)||{id:cp.dataset.cplink}; const url=location.origin+storyPath(st); try{ await navigator.clipboard.writeText(url); cp.textContent='Copied'; setTimeout(()=>cp.textContent='Copy link',1500); }catch(err){ window.prompt('Copy this link:',url); } return; }
   if(ed){ const s=data.stories.find(x=>x.id===ed.dataset.edit);
     $('stId').value=s.id; $('stTitle').value=s.title; $('stCat').value=s.category; $('stAuthor').value=s.author||''; $('stImg').value=s.image||''; $('stBody').value=s.body;
     $('stSave').textContent='Save changes'; $('storyForm').scrollIntoView({behavior:'smooth'}); }
