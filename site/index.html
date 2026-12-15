@@ -128,6 +128,9 @@ footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-s
 .slot .t{width:58px;flex:none;font-weight:800;font-size:15px;line-height:1.2}
 .slot .t small{color:var(--muted);font-weight:500}
 .slot .info{flex:1;min-width:0}
+.slot .acts{display:flex;flex-direction:column;gap:6px;align-items:stretch;flex:none}
+.slot .recnote{color:var(--accent2);font-weight:600}
+@media(max-width:520px){.slot{flex-wrap:wrap}.slot .acts{flex-direction:row;flex-wrap:wrap;width:100%}}
 .slot h3{font-size:16px}
 .slot p{font-size:13px;color:var(--muted)}
 .days label{display:inline-flex;align-items:center;gap:4px;margin:0 10px 6px 0;font-size:13px;color:var(--text)}
@@ -953,8 +956,19 @@ function renderSchedule(){
   const list=data.slots.filter(x=>x.days.includes(viewDay)).sort((a,b)=>toMin(a.start)-toMin(b.start));
   $('slotList').innerHTML=list.length?list.map(x=>{
     const on=cur&&cur.id===x.id&&viewDay===n.day;
-    return `<div class="slot ${on?'on':''}"><div class="t">${x.start}<br><small>${x.end}</small></div><div class="info"><h3>${esc(x.title)} ${on?'<span class="badge">ON AIR</span>':''}</h3><p>${esc(x.host?'with '+x.host+' · ':'')}${x.type==='rec'?'Recorded show':'Live'}</p>${x.desc?`<p>${esc(x.desc)}</p>`:''}</div><button class="btn small ${on?'primary':''}" data-listen="${x.id}">${on?'Listen now':(x.type==='rec'?'Play recording':'Listen')}</button></div>`;
+    const rc=recFor(x);
+    const mainBtn=on?`<button class="btn small primary" data-listen="${x.id}">Listen now</button>`
+      : rc?`<button class="btn small primary" data-rec="${esc(rc.recId)}">&#9654; Listen to recording</button>`
+      : `<button class="btn small" data-listen="${x.id}">${x.type==='rec'?'Play recording':'Listen'}</button>`;
+    const extra=(on&&rc)?`<button class="btn small" data-rec="${esc(rc.recId)}">Last episode</button>`:'';
+    const recNote=rc?`<p class="recnote">Recording from ${esc(fmtDate(rc.date))}</p>`:'';
+    return `<div class="slot ${on?'on':''}"><div class="t">${x.start}<br><small>${x.end}</small></div><div class="info"><h3>${esc(x.title)} ${on?'<span class="badge">ON AIR</span>':''}</h3><p>${esc(x.host?'with '+x.host+' · ':'')}${x.type==='rec'?'Recorded show':'Live'}</p>${x.desc?`<p>${esc(x.desc)}</p>`:''}${recNote}</div><div class="acts">${mainBtn}${extra}</div></div>`;
   }).join(''):'<div class="empty">No shows scheduled for this day.</div>';
+}
+/* latest automatic recording of this slot that aired on the day tab being viewed (recording id = <slot id>-<YYYY-MM-DD>) */
+function recFor(x){
+  return data.shows.filter(v=>v.recId&&v.recId.slice(0,-11)===x.id&&new Date(v.recId.slice(-10)+'T00:00:00Z').getUTCDay()===viewDay)
+    .sort((a,b)=>b.recId.slice(-10).localeCompare(a.recId.slice(-10)))[0]||null;
 }
 $('dayTabs').onclick=e=>{ const b=e.target.closest('[data-day]'); if(!b) return; viewDay=+b.dataset.day; renderSchedule(); };
 async function playRec(s){
@@ -966,6 +980,8 @@ async function playRec(s){
   const a=$('recAudio'); a.src=src; a.play().catch(()=>{});
 }
 $('slotList').onclick=async e=>{
+  const r=e.target.closest('[data-rec]');
+  if(r){ const sh=data.shows.find(v=>v.recId===r.dataset.rec); if(sh) playRec(sh); return; }
   const b=e.target.closest('[data-listen]'); if(!b) return;
   const x=data.slots.find(v=>v.id===b.dataset.listen); if(!x) return;
   const n=nowNbo(), on=slotActive(x,n);
