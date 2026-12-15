@@ -111,6 +111,16 @@
   const listStaff = () => rest('staff?select=email,name,role&order=created_at.asc', { auth: true });
   const addStaff = (email, name, role) => rest('staff', { method: 'POST', auth: true, prefer: MIN, body: { email: String(email).trim().toLowerCase(), name: name || '', role } });
   const setStaffRole = (email, role) => rest('staff?email=eq.' + encodeURIComponent(email), { method: 'PATCH', auth: true, prefer: MIN, body: { role } });
+  /* creating logins with passwords needs the server key, so it goes through a Netlify function that checks the caller is an admin */
+  async function staffFn(body) {
+    const tok = await token(); if (!tok) throw new Error('Not signed in. Please log in again.');
+    const r = await fetch('/.netlify/functions/staff-admin', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('Server error ' + r.status));
+    return j;
+  }
+  const createStaffLogin = (email, name, role, password) => staffFn({ action: 'create', email, name, role, password });
+  const setStaffPassword = (email, password) => staffFn({ action: 'password', email, password });
   const removeStaff = email => rest('staff?email=eq.' + encodeURIComponent(email), { method: 'DELETE', auth: true, prefer: MIN });
 
   /* ---- story photos: shrink in the browser, then store in Supabase Storage ---- */
@@ -150,5 +160,5 @@
     } catch (e) {}
   })();
 
-  window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, setStaffRole, removeStaff, uploadImage, getShowNotes, saveShowNote, publishRecording, listRecordingNow };
+  window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, createStaffLogin, setStaffPassword, setStaffRole, removeStaff, uploadImage, getShowNotes, saveShowNote, publishRecording, listRecordingNow };
 })();
