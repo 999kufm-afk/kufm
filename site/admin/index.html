@@ -709,7 +709,10 @@ document.querySelectorAll('[data-close]').forEach(x=>x.onclick=()=>x.closest('.m
 document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{ if(e.target===m) m.classList.remove('on'); }));
 
 /* ---------- admin ---------- */
-let MY_ROLE='';
+let MY_ROLE='', MY_NAME='';
+/* hosts only work on their own shows: the staff Name must appear in the show's host text (admins and producers see every show) */
+function nameMatches(name,hostStr){ const t=String(name||'').toLowerCase().split(/\s+/).filter(x=>x.length>1); if(!t.length) return false; const h=String(hostStr||'').toLowerCase(); return t.every(x=>h.includes(x)); }
+const ownsShow=x=>MY_ROLE!=='host'||nameMatches(MY_NAME,x&&x.host);
 const ROLE_KEYS={admin:null,editor:['events','team'],host:[],producer:[]};
 const canKey=k=>{ const a=ROLE_KEYS[MY_ROLE]; return a===null||(a||[]).includes(k); };
 const canStories=()=>MY_ROLE==='admin'||MY_ROLE==='editor';
@@ -726,7 +729,7 @@ async function enterAdmin(){
     if(!(await KUDB.isStaff())){ await KUDB.signOut(); $('gate').hidden=false; $('gateNote').textContent='This account is not on the staff list. Ask the site admin to add your email.'; return; }
     const role=await KUDB.myRole();
     if(!['admin','editor','host','producer'].includes(role)){ await KUDB.signOut(); $('gate').hidden=false; $('gateNote').textContent='Your account has no role yet. Ask the site admin to set your role (Host, Producer or Editor) under Staff access.'; return; }
-    MY_ROLE=role;
+    MY_ROLE=role; MY_NAME=role==='host'?(await KUDB.myName()):'';
     await pullAll();
     setSyncMsg('Connected as '+KUDB.email()+' ('+MY_ROLE+'). Changes publish to the live site automatically.');
   }catch(err){ $('gate').hidden=false; $('gateNote').textContent='Could not load: '+(err.message||err); return; }
@@ -1061,10 +1064,12 @@ function renderRequests(){
   const list=$('rqList'); if(!list) return;
   const n=nowNbo(), cur=(data.slots||[]).find(x=>x.start&&x.end&&slotActive(x,n));
   const curKey=cur?cur.id+'|'+occDate(cur,n):'';
+  const slotOf=id=>(data.slots||[]).find(x=>x.id===id);
+  const reqs=(data.requests||[]).filter(r=>!r.slot_id||!slotOf(r.slot_id)||ownsShow(slotOf(r.slot_id)));
   const groups={};
-  (data.requests||[]).forEach(r=>{ const k=r.slot_id?(r.slot_id+'|'+(r.show_date||'')):'general'; (groups[k]=groups[k]||{key:k,title:r.slot_id?(r.show_title||'Show'):'General (no show on air)',date:r.slot_id?(r.show_date||''):'',items:[]}).items.push(r); });
+  reqs.forEach(r=>{ const k=r.slot_id?(r.slot_id+'|'+(r.show_date||'')):'general'; (groups[k]=groups[k]||{key:k,title:r.slot_id?(r.show_title||'Show'):'General (no show on air)',date:r.slot_id?(r.show_date||''):'',items:[]}).items.push(r); });
   const gs=Object.values(groups).sort((a,b)=>(a.key===curKey?-1:b.key===curKey?1:0)||String(b.items[0].date).localeCompare(String(a.items[0].date)));
-  const newTotal=(data.requests||[]).filter(r=>(r.status||'new')==='new').length;
+  const newTotal=reqs.filter(r=>(r.status||'new')==='new').length;
   $('rqBadge').textContent=newTotal?'('+newTotal+')':'';
   list.innerHTML=gs.map(g=>{
     const nw=g.items.filter(r=>(r.status||'new')==='new').length, live=g.key===curKey;
@@ -1213,7 +1218,7 @@ setInterval(recTick,5000);
 const ntMsg=(t,bad)=>{ $('ntMsg').textContent=t||''; $('ntMsg').style.color=bad?'#d62b2b':''; };
 function ntList(){
   const n=nowNbo();
-  return (data.slots||[]).filter(x=>x.type!=='rec'&&x.start&&x.end&&(slotActive(x,n)||(x.days||[]).includes(n.day))).sort((a,b)=>toMin(a.start)-toMin(b.start));
+  return (data.slots||[]).filter(x=>x.type!=='rec'&&x.start&&x.end&&(slotActive(x,n)||(x.days||[]).includes(n.day))&&ownsShow(x)).sort((a,b)=>toMin(a.start)-toMin(b.start));
 }
 const ntCur=()=>ntList().find(x=>x.id===$('ntSlot').value)||null;
 function fillNoteFields(){
