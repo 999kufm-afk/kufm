@@ -111,6 +111,7 @@
 
   /* ---- roles and staff list (admin only) ---- */
   const myRole = async () => { try { return (await rest('rpc/staff_role', { method: 'POST', auth: true, body: {} })) || ''; } catch (e) { return ''; } };
+  const myName = async () => { try { return (await rest('rpc/staff_name', { method: 'POST', auth: true, body: {} })) || ''; } catch (e) { return ''; } };
   const listStaff = () => rest('staff?select=email,name,role&order=created_at.asc', { auth: true });
   const addStaff = (email, name, role) => rest('staff', { method: 'POST', auth: true, prefer: MIN, body: { email: String(email).trim().toLowerCase(), name: name || '', role } });
   const setStaffRole = (email, role) => rest('staff?email=eq.' + encodeURIComponent(email), { method: 'PATCH', auth: true, prefer: MIN, body: { role } });
@@ -163,5 +164,5 @@
     } catch (e) {}
   })();
 
-  window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, createStaffLogin, setStaffPassword, setStaffRole, removeStaff, uploadImage, getShowNotes, saveShowNote, publishRecording, listRecordingNow, saveHostActivity, getHostActivity, listHostActivity };
+  window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, myName, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, createStaffLogin, setStaffPassword, setStaffRole, removeStaff, uploadImage, getShowNotes, saveShowNote, publishRecording, listRecordingNow, saveHostActivity, getHostActivity, listHostActivity };
 })();
