@@ -1,6 +1,32 @@
 -- STEP 1: staff roles + per-show requests.  Run ONCE in Supabase: SQL Editor -> New query -> paste -> Run.
 -- Safe to run again. Existing staff keep full access (they become 'admin').
 
+-- 0) Make sure the recordings table exists (your database never had it, which caused error 42P01) ----
+create table if not exists public.recordings (
+  id           text primary key,
+  slot_id      text not null,
+  show_date    date not null,
+  title        text not null,
+  host         text not null default '',
+  descr        text not null default '',
+  started_at   timestamptz,
+  ended_at     timestamptz,
+  url          text not null default '',
+  tag          text not null default '',
+  size_bytes   bigint,
+  duration_sec integer,
+  status       text not null default 'recording' check (status in ('recording','ready','failed')),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  unique (slot_id, show_date)
+);
+alter table public.recordings enable row level security;
+drop policy if exists "recordings read ready" on public.recordings;
+create policy "recordings read ready" on public.recordings for select to anon, authenticated using (status = 'ready');
+grant usage on schema public to anon, authenticated, service_role;
+grant select on public.recordings to anon, authenticated;
+grant select, insert, update, delete on public.recordings to service_role;   -- the GitHub recorder
+
 -- 1) Roles ----------------------------------------------------------------------------------
 alter table public.staff add column if not exists role text not null default 'admin';
 alter table public.staff add column if not exists name text not null default '';
@@ -66,8 +92,11 @@ create policy "story images delete" on storage.objects for delete to authenticat
 
 drop policy if exists "recordings staff edit"   on public.recordings;
 drop policy if exists "recordings staff delete" on public.recordings;
+drop policy if exists "recordings staff read" on public.recordings;
+create policy "recordings staff read"   on public.recordings for select to authenticated using (public.has_role(array['admin']));
 create policy "recordings staff edit"   on public.recordings for update to authenticated using (public.has_role(array['admin'])) with check (public.has_role(array['admin']));
 create policy "recordings staff delete" on public.recordings for delete to authenticated using (public.has_role(array['admin']));
+grant update, delete on public.recordings to authenticated;
 
 -- 3) Requests belong to a show; staff can read and mark them, nobody can delete them -----------
 alter table public.song_requests add column if not exists slot_id    text not null default '';
