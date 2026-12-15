@@ -15,7 +15,7 @@
 html{scroll-behavior:smooth}
 body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
 a{color:inherit;text-decoration:none}
-.wrap{max-width:1100px;margin:0 auto;padding:0 20px}
+.wrap{width:100%;max-width:1920px;margin:0 auto;padding:0 clamp(20px,4vw,72px)}
 header{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .nav{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:68px;padding-top:6px;padding-bottom:6px}
 .brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:17px;line-height:1.15;min-width:0;flex:0 1 auto}
@@ -41,13 +41,13 @@ nav a:hover{color:var(--text);background:var(--panel)}
 }
 @media(max-width:380px){.brand{font-size:15px;gap:9px}.brand small{font-size:9.5px;letter-spacing:.1em}.logo{width:38px;height:38px}.nav{gap:10px}}
 .hero{padding:60px 0 40px;background:radial-gradient(900px 400px at 80% -10%,rgba(242,183,5,.22),transparent),radial-gradient(700px 400px at 0% 0%,rgba(255,183,3,.14),transparent),#fff}
-.hero-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:36px;align-items:center}
+.hero-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:clamp(36px,5vw,96px);align-items:center}
 .tag{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:#b36b00}
 .live-dot{width:8px;height:8px;border-radius:50%;background:#e53935;animation:pulse 1.4s infinite}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(229,57,53,.7)}100%{box-shadow:0 0 0 12px rgba(229,57,53,0)}}
 h1{font-size:clamp(34px,6vw,60px);line-height:1.05;margin:12px 0 14px;font-weight:900}
 h1 span{color:#c98a00}
-.lead{color:var(--muted);max-width:520px;margin-bottom:24px}
+.lead{color:var(--muted);max-width:620px;margin-bottom:24px}
 .btn{display:inline-block;padding:11px 20px;border-radius:999px;font-weight:700;font-size:14px;border:1px solid var(--line);cursor:pointer;background:transparent;color:var(--text);font-family:inherit}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on)}
 .btn.small{padding:6px 14px;font-size:12px}
@@ -128,15 +128,12 @@ footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-s
 .slot .t{width:58px;flex:none;font-weight:800;font-size:15px;line-height:1.2}
 .slot .t small{color:var(--muted);font-weight:500}
 .slot .info{flex:1;min-width:0}
-.slot .acts{display:flex;flex-direction:column;gap:6px;align-items:stretch;flex:none}
-.slot .recnote{color:var(--accent2);font-weight:600}
-@media(max-width:520px){.slot{flex-wrap:wrap}.slot .acts{flex-direction:row;flex-wrap:wrap;width:100%}}
 .slot h3{font-size:16px}
 .slot p{font-size:13px;color:var(--muted)}
 .days label{display:inline-flex;align-items:center;gap:4px;margin:0 10px 6px 0;font-size:13px;color:var(--text)}
 .days input{width:auto}
 .strip{background:#14172a;color:#fff}
-.strip .wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:18px 20px;text-align:center}
+.strip .wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:18px clamp(20px,4vw,72px);text-align:center}
 .strip b{display:block;font-size:22px;color:var(--accent2)}
 .strip span{font-size:12px;color:#b9bfd6}
 .person{text-align:center;padding:22px 16px}
@@ -212,13 +209,6 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
 body.hasmini .toTop{bottom:90px}
 body.hasmini footer{padding-bottom:90px}
 
-/* story listen box */
-#storyModal .listen{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:14px 16px;margin:6px 0 20px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
-#storyModal .listen label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
-#storyModal .listen select{font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text)}
-#storyModal .listen .hint{flex-basis:100%}
-#storyModal .listen .btn{padding:9px 18px}
-.reading{background:rgba(242,183,5,.2);border-radius:8px;box-shadow:0 0 0 6px rgba(242,183,5,.2)}
 /* story = full page */
 #storyModal{background:#fff;padding:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
 #storyModal .sheet{max-width:none;margin:0;border:0;border-radius:0;padding:0 0 130px;min-height:100%}
@@ -490,14 +480,6 @@ body.hasmini footer{padding-bottom:90px}
     <div class="pill" id="sCat"></div>
     <h2 id="sTitle"></h2>
     <div class="meta" id="sMeta"></div>
-    <div class="listen" id="listen">
-      <button class="btn primary" id="lPlay" type="button">&#9654; Listen to this story</button>
-      <button class="btn" id="lStop" type="button" hidden>&#9632; Stop</button>
-      <label>Read in <select id="lLang"><option value="en">English</option><option value="sw">Kiswahili (translated)</option></select></label>
-      <label>Speed <select id="lRate"><option value="0.85">Slow</option><option value="1" selected>Normal</option><option value="1.2">Fast</option></select></label>
-      <label>Translate page <select id="lTr"><option value="">Choose language</option><option value="sw">Kiswahili</option><option value="fr">Fran&ccedil;ais</option><option value="ar">&#1593;&#1585;&#1576;&#1610;</option><option value="so">Soomaali</option><option value="es">Espa&ntilde;ol</option></select></label>
-      <span class="hint" id="lNote"></span>
-    </div>
     <div class="story-img" id="sImg"></div>
     <div class="story-body" id="sBody"></div>
     <div style="margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn small" id="sShare" type="button">Share this story</button><span class="hint" id="sShareNote"></span></div>
@@ -515,7 +497,6 @@ body.hasmini footer{padding-bottom:90px}
 
 <script src="config.js"></script>
 <script src="backend.js"></script>
-<script src="listen.js" defer></script>
 <script>
 // ===== CONFIGURE =====
 const ZENO_PAGE  = "https://zeno.fm/radio/ku99-9fm/";  // fallback: station page on Zeno.fm
@@ -763,7 +744,6 @@ const storyPath=s=>'/story/'+encodeURIComponent(slugOf(s)||(s&&s.id))+'/';
 function storyLink(id){ const st=data.stories.find(x=>x.id===id)||{id}; return /^https?:$/.test(location.protocol) ? location.origin+storyPath(st) : location.href.split('#')[0]+'#story='+encodeURIComponent(id); }
 let storyPushed=false, miniReady=false;
 function hideStory(){
-  if(window.kuListenStop) window.kuListenStop();
   const m=$('storyModal'); m.classList.remove('on'); document.body.style.overflow='';
   if(openStory.title) document.title=openStory.title;
   syncMini();
@@ -782,7 +762,6 @@ function storyKey(){
 }
 function openStory(id,updateUrl){
   const s=data.stories.find(x=>x.id===id||x.slug===id)||data.stories.find(x=>slugOf(x)===id); if(!s) return false;
-  if(window.kuListenStop) window.kuListenStop();
   $('sCat').textContent=s.category; $('sTitle').textContent=s.title;
   $('sMeta').textContent=(s.author||'KU Radio')+' · '+fmtDate(s.date);
   const im=$('sImg'); if(safeUrl(s.image)){ im.style.display='block'; im.style.backgroundImage=`url('${s.image}')`; } else im.style.display='none';
@@ -956,19 +935,8 @@ function renderSchedule(){
   const list=data.slots.filter(x=>x.days.includes(viewDay)).sort((a,b)=>toMin(a.start)-toMin(b.start));
   $('slotList').innerHTML=list.length?list.map(x=>{
     const on=cur&&cur.id===x.id&&viewDay===n.day;
-    const rc=recFor(x);
-    const mainBtn=on?`<button class="btn small primary" data-listen="${x.id}">Listen now</button>`
-      : rc?`<button class="btn small primary" data-rec="${esc(rc.recId)}">&#9654; Listen to recording</button>`
-      : `<button class="btn small" data-listen="${x.id}">${x.type==='rec'?'Play recording':'Listen'}</button>`;
-    const extra=(on&&rc)?`<button class="btn small" data-rec="${esc(rc.recId)}">Last episode</button>`:'';
-    const recNote=rc?`<p class="recnote">Recording from ${esc(fmtDate(rc.date))}</p>`:'';
-    return `<div class="slot ${on?'on':''}"><div class="t">${x.start}<br><small>${x.end}</small></div><div class="info"><h3>${esc(x.title)} ${on?'<span class="badge">ON AIR</span>':''}</h3><p>${esc(x.host?'with '+x.host+' · ':'')}${x.type==='rec'?'Recorded show':'Live'}</p>${x.desc?`<p>${esc(x.desc)}</p>`:''}${recNote}</div><div class="acts">${mainBtn}${extra}</div></div>`;
+    return `<div class="slot ${on?'on':''}"><div class="t">${x.start}<br><small>${x.end}</small></div><div class="info"><h3>${esc(x.title)} ${on?'<span class="badge">ON AIR</span>':''}</h3><p>${esc(x.host?'with '+x.host+' · ':'')}${x.type==='rec'?'Recorded show':'Live'}</p>${x.desc?`<p>${esc(x.desc)}</p>`:''}</div><button class="btn small ${on?'primary':''}" data-listen="${x.id}">${on?'Listen now':(x.type==='rec'?'Play recording':'Listen')}</button></div>`;
   }).join(''):'<div class="empty">No shows scheduled for this day.</div>';
-}
-/* latest automatic recording of this slot that aired on the day tab being viewed (recording id = <slot id>-<YYYY-MM-DD>) */
-function recFor(x){
-  return data.shows.filter(v=>v.recId&&v.recId.slice(0,-11)===x.id&&new Date(v.recId.slice(-10)+'T00:00:00Z').getUTCDay()===viewDay)
-    .sort((a,b)=>b.recId.slice(-10).localeCompare(a.recId.slice(-10)))[0]||null;
 }
 $('dayTabs').onclick=e=>{ const b=e.target.closest('[data-day]'); if(!b) return; viewDay=+b.dataset.day; renderSchedule(); };
 async function playRec(s){
@@ -980,8 +948,6 @@ async function playRec(s){
   const a=$('recAudio'); a.src=src; a.play().catch(()=>{});
 }
 $('slotList').onclick=async e=>{
-  const r=e.target.closest('[data-rec]');
-  if(r){ const sh=data.shows.find(v=>v.recId===r.dataset.rec); if(sh) playRec(sh); return; }
   const b=e.target.closest('[data-listen]'); if(!b) return;
   const x=data.slots.find(v=>v.id===b.dataset.listen); if(!x) return;
   const n=nowNbo(), on=slotActive(x,n);
