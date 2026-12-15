@@ -154,6 +154,9 @@
   /* run sheet: any live show today or tomorrow, so hosts can prepare before it starts */
   const RS_DEF=['Intro and greetings','Weather and time check','News / headlines','Ad break','Shoutouts and requests','Outro and handover'];
   const rsTpl=()=>{ const t=LS('kur_rs_tpl',null); return Array.isArray(t)&&t.length?t:RS_DEF; };
+  let RS_SHOW={};
+  const rsLocked=t=>!!(t&&Array.isArray(RS_SHOW[t.slot.id])&&RS_SHOW[t.slot.id].length);
+  const rsItems=t=>rsLocked(t)?RS_SHOW[t.slot.id]:rsTpl();
   const rsKey=t=>t?'kur_rs_'+t.slot.id+'|'+t.date:'';
   let rsPick='';
   function rsOptions(n){
@@ -177,17 +180,18 @@
     if(t&&$('rsShow').value!==t.slot.id+'|'+t.date) $('rsShow').value=t.slot.id+'|'+t.date;
     if(!t){ put('rsList','<p class="hint">'+(MY_ROLE==='host'&&!MY_NAME?'Your name is not set yet. Ask the admin to add it under Staff access, the same as in the schedule.':MY_ROLE==='host'?'None of your shows are scheduled today or tomorrow.':'No live show to prepare. Add shows in the schedule first.')+'</p>'); return; }
     hdRestore(t);
-    const k=rsKey(t), done=LS(k,{});
-    put('rsList',(t.live?'':`<p class="hint">Preparing for <b>${esc(t.slot.title)}</b> (${esc(fmtD(t.date))}, ${t.slot.start}). Your segments and ticks are saved and ready when the show starts.</p>`)+rsTpl().map((x,i)=>`<div class="hc-chk ${done[i]?'done':''}"><input type="checkbox" data-rs="${i}" ${done[i]?'checked':''}><span>${esc(x)}</span><button class="btn small" data-rsdel="${i}" title="Remove">&times;</button></div>`).join(''));
+    const k=rsKey(t), done=LS(k,{}), items=rsItems(t), lock=rsLocked(t);
+    $('rsNew').disabled=lock; $('rsAdd').disabled=lock;
+    put('rsList',(t.live?'':`<p class="hint">Preparing for <b>${esc(t.slot.title)}</b> (${esc(fmtD(t.date))}, ${t.slot.start}). Your segments and ticks are saved and ready when the show starts.</p>`)+(lock?'<p class="hint">This run sheet was set by the admin. You can tick items off.</p>':'')+items.map((x,i)=>`<div class="hc-chk ${done[i]?'done':''}"><input type="checkbox" data-rs="${i}" ${done[i]?'checked':''}><span>${esc(x)}</span>${lock?'':`<button class="btn small" data-rsdel="${i}" title="Remove">&times;</button>`}</div>`).join(''));
   }
   $('rsShow').onchange=()=>{ rsPick=$('rsShow').value; dash(); };
   $('rsList').onclick=e=>{
     const n=nowNbo(), cur=curShow(), t=rsTarget(n,cur), k=rsKey(t); if(!k) return;
     const c=e.target.closest('[data-rs]'), d=e.target.closest('[data-rsdel]');
     if(c){ const done=LS(k,{}); done[c.dataset.rs]=c.checked; LSset(k,done); runSheet(n,cur); hdQueue(); }
-    if(d){ const tp=rsTpl().slice(); tp.splice(+d.dataset.rsdel,1); LSset('kur_rs_tpl',tp); LSset(k,{}); runSheet(n,cur); hdQueue(); }
+    if(d&&!rsLocked(t)){ const tp=rsTpl().slice(); tp.splice(+d.dataset.rsdel,1); LSset('kur_rs_tpl',tp); LSset(k,{}); runSheet(n,cur); hdQueue(); }
   };
-  $('rsAdd').onclick=()=>{ const v=$('rsNew').value.trim(); if(!v) return; LSset('kur_rs_tpl',[...rsTpl(),v.slice(0,60)]); $('rsNew').value=''; runSheet(nowNbo(),curShow()); hdQueue(); };
+  $('rsAdd').onclick=()=>{ const v=$('rsNew').value.trim(); if(!v||rsLocked(rsTarget(nowNbo(),curShow()))) return; LSset('kur_rs_tpl',[...rsTpl(),v.slice(0,60)]); $('rsNew').value=''; runSheet(nowNbo(),curShow()); hdQueue(); };
   $('rsNew').onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); $('rsAdd').click(); } };
   $('rsReset').onclick=()=>{ const n=nowNbo(), cur=curShow(), k=rsKey(rsTarget(n,cur)); if(k){ LSset(k,{}); runSheet(n,cur); hdQueue(); } };
   (function cleanRs(){ try{ const old=nboDate(-7); Object.keys(localStorage).forEach(k=>{ if(k.startsWith('kur_rs_')&&k!=='kur_rs_tpl'){ const d=k.split('|')[1]||''; if(d&&d<old) localStorage.removeItem(k); } }); }catch(e){} })();
@@ -263,7 +267,7 @@
     const c=hdCtx; if(!c) return; hdCtx=null;
     const em=myEmail(), k='kur_rs_'+c.slot.id+'|'+c.date;
     const row={id:c.slot.id+'|'+c.date+'|'+em, slot_id:c.slot.id, show_date:c.date, show_title:String(c.slot.title||'').slice(0,200),
-      editor_email:em, editor_name:$('hsName').value.trim().slice(0,40), checks:LS(k,{}), items:rsTpl(), post:hdPost.slice(0,600), updated_at:new Date().toISOString()};
+      editor_email:em, editor_name:$('hsName').value.trim().slice(0,40), checks:LS(k,{}), items:rsItems({slot:c.slot}), post:hdPost.slice(0,600), updated_at:new Date().toISOString()};
     try{ await KUDB.saveHostActivity(row); }catch(e){ hdCtx=c; clearTimeout(hdT); hdT=setTimeout(hdFlush,20000); }
   }
   async function hdRestore(t){
@@ -301,6 +305,52 @@
   $('haRefresh').onclick=hostTab;
   document.querySelector('[data-tab="tHost"]').addEventListener('click',hostTab);
 
+  /* ---- admin: set the run sheet for one show ---- */
+  let rsaItems=[];
+  const rsaSlot=()=>$('rsaShow').value;
+  function rsaFillSelect(){
+    const list=(data.slots||[]).filter(x=>x.type!=='rec'&&x.start&&x.end).sort((a,b)=>toMin(a.start)-toMin(b.start));
+    const prev=$('rsaShow').value;
+    $('rsaShow').innerHTML=list.map(x=>`<option value="${esc(x.id)}">${esc(x.title)} ${x.start}-${x.end} (${esc(daysLabel(x.days||[]))})${x.host?' - '+esc(x.host):''}${Array.isArray(RS_SHOW[x.id])&&RS_SHOW[x.id].length?' *':''}</option>`).join('')||'<option value="">No live shows in the schedule</option>';
+    if(prev&&list.some(x=>x.id===prev)) $('rsaShow').value=prev;
+  }
+  function rsaLoad(){
+    const id=rsaSlot(), set=RS_SHOW[id];
+    rsaItems=Array.isArray(set)&&set.length?set.slice():[...RS_DEF];
+    $('rsaMsg').textContent=Array.isArray(set)&&set.length?'Saved run sheet loaded.':'Not saved yet: starting from the standard list.';
+    rsaDraw();
+  }
+  function rsaDraw(){
+    $('rsaList').innerHTML=rsaItems.map((t,i)=>`<div class="hc-row"><input type="text" maxlength="60" data-rsai="${i}" value="${esc(t)}"><button class="btn small" data-rsau="${i}" title="Move up">&uarr;</button><button class="btn small" data-rsad="${i}" title="Remove">&times;</button></div>`).join('')||'<p class="hint">No segments yet.</p>';
+  }
+  $('rsaList').oninput=e=>{ const i=e.target.dataset&&e.target.dataset.rsai; if(i!==undefined) rsaItems[+i]=e.target.value; };
+  $('rsaList').onclick=e=>{
+    const u=e.target.closest('[data-rsau]'), d=e.target.closest('[data-rsad]');
+    if(u){ const i=+u.dataset.rsau; if(i>0){ [rsaItems[i-1],rsaItems[i]]=[rsaItems[i],rsaItems[i-1]]; rsaDraw(); } }
+    if(d){ rsaItems.splice(+d.dataset.rsad,1); rsaDraw(); }
+  };
+  $('rsaAdd').onclick=()=>{ const v=$('rsaNew').value.trim(); if(!v) return; rsaItems.push(v.slice(0,60)); $('rsaNew').value=''; rsaDraw(); };
+  $('rsaNew').onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); $('rsaAdd').click(); } };
+  $('rsaShow').onchange=rsaLoad;
+  $('rsaSave').onclick=async()=>{
+    const id=rsaSlot(), slot=(data.slots||[]).find(x=>x.id===id); if(!slot) return;
+    const items=rsaItems.map(x=>String(x).trim()).filter(Boolean);
+    if(!items.length){ $('rsaMsg').textContent='Add at least one segment, or use Clear.'; return; }
+    $('rsaMsg').textContent='Saving...';
+    try{ await KUDB.saveRunsheet(id,slot.title,items,myEmail()); RS_SHOW[id]=items; rsaItems=items.slice(); rsaFillSelect(); rsaDraw(); $('rsaMsg').textContent='Saved. The host sees it within 20 seconds.'; }
+    catch(err){ $('rsaMsg').textContent='Could not save: '+(err.message||err)+' (run supabase/step6-show-runsheets.sql first).'; }
+  };
+  $('rsaClear').onclick=async()=>{
+    const id=rsaSlot(); if(!id||!confirm('Remove this run sheet? The host goes back to their own list.')) return;
+    try{ await KUDB.deleteRunsheet(id); delete RS_SHOW[id]; rsaFillSelect(); rsaLoad(); $('rsaMsg').textContent='Cleared.'; }
+    catch(err){ $('rsaMsg').textContent='Could not clear: '+(err.message||err); }
+  };
+  document.querySelector('[data-tab="tRunsheet"]').addEventListener('click',async()=>{
+    if(!USE_DB){ $('rsaMsg').textContent='Needs the online backend.'; return; }
+    try{ RS_SHOW=Object.fromEntries((await KUDB.listRunsheets()).map(r=>[r.slot_id,r.items])); }catch(e){}
+    rsaFillSelect(); rsaLoad();
+  });
+
   function extras(n,cur,nx){ clockBox(n,cur,nx); queue(n,cur); runSheet(n,cur); schedule(n,cur); social(n,cur,nx); recent(); }
 
   const visible=()=>$('adminModal').classList.contains('on')&&!$('tLive').hidden;
@@ -309,6 +359,7 @@
     if(USE_DB){
       try{ SHOW_NOTES=(await KUDB.getShowNotes())||{}; }catch(e){}
       try{ server=await KUDB.listRecordingNow(); }catch(e){ server=[]; }
+      try{ RS_SHOW=Object.fromEntries((await KUDB.listRunsheets()).map(r=>[r.slot_id,r.items])); }catch(e){}
       await refreshRequests();
     }
     dash();
