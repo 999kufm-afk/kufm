@@ -17,6 +17,7 @@
     trSel.value = '';
   };
 
+  window.kuListenStop = function () {};
   if (!synth || !window.SpeechSynthesisUtterance) {
     playBtn.hidden = true; langSel.parentNode.hidden = true; rateSel.parentNode.hidden = true;
     say('Reading aloud is not supported in this browser. Try Chrome, Edge or Safari.');
@@ -46,7 +47,10 @@
   }
   function build() {
     chunks = [];
-    var els = [document.querySelector('article h1'), document.querySelector('.meta')].concat([].slice.call(document.querySelectorAll('.body p')));
+    var modal = document.getElementById('storyModal');
+    var els = modal
+      ? [document.getElementById('sTitle'), document.getElementById('sMeta')].concat([].slice.call(modal.querySelectorAll('#sBody p')))
+      : [document.querySelector('article h1'), document.querySelector('.meta')].concat([].slice.call(document.querySelectorAll('.body p')));
     els.forEach(function (el) {
       if (!el) return;
       var t = (el.innerText || '').split(String.fromCharCode(10)).join(' ');
@@ -106,4 +110,6 @@
   langSel.onchange = function () { say(''); if (langSel.value === 'sw' && !pick('sw')) say('No Kiswahili voice found on this device, so it may sound English.'); restart(); };
   rateSel.onchange = restart;
   window.addEventListener('pagehide', function () { synth.cancel(); });
+  /* the home page calls this when a story is opened or closed */
+  window.kuListenStop = function () { say(''); if (state !== 'idle') stop(); };
 })();
