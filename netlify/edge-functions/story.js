@@ -144,20 +144,16 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:30px 20px 50p
   ${hasPhoto ? `<img class="photo" src="${esc(img)}" alt="">` : ""}
   <div class="body">${paras}</div>
   <div class="actions">
-    <button class="btn primary" id="share" type="button">Share this story</button>
     <a class="btn" href="/">&larr; All stories</a>
-    <span class="hint" id="note"></span>
   </div>
+  <div id="shareBox"></div>
   ${moreHtml}
 </article>
 <footer>&copy; KU Radio 99.9 FM &middot; Kenyatta University</footer>
+<script src="/share.js"></script>
 <script>
 document.getElementById("topBack").onclick=function(e){ try{ if(document.referrer && new URL(document.referrer).origin===location.origin && history.length>1){ e.preventDefault(); history.back(); } }catch(x){} };
-document.getElementById("share").onclick=async function(){
-  var u=location.href.split("#")[0], t=${JSON.stringify(story.title).replace(/</g, "\\u003c")};
-  if(navigator.share){ try{ await navigator.share({title:t,text:t+" | KU Radio 99.9 FM",url:u}); return; }catch(e){ if(e&&e.name==="AbortError") return; } }
-  try{ await navigator.clipboard.writeText(u); document.getElementById("note").textContent="Link copied"; }catch(e){ window.prompt("Copy this link:",u); }
-};
+if(window.KUShare) KUShare.mount(document.getElementById("shareBox"),{title:${JSON.stringify(story.title).replace(/</g, "\\u003c")},url:${JSON.stringify(canonical).replace(/</g, "\\u003c")},image:${JSON.stringify(hasPhoto ? img : "").replace(/</g, "\\u003c")},category:${JSON.stringify(story.category || "News").replace(/</g, "\\u003c")}});
 </script>
 <script src="/listen.js" defer></script>
 </body></html>`;
