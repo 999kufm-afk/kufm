@@ -156,6 +156,7 @@
   const rsKey=(cur,n)=>cur?'kur_rs_'+cur.id+'|'+occDate(cur,n):'';
   function runSheet(n,cur){
     const k=rsKey(cur,n);
+    if(cur) hdRestore(cur,n);
     if(!cur){ put('rsList','<p class="hint">The run sheet appears when a show is on air.</p>'); return; }
     const done=LS(k,{});
     put('rsList',rsTpl().map((t,i)=>`<div class="hc-chk ${done[i]?'done':''}"><input type="checkbox" data-rs="${i}" ${done[i]?'checked':''}><span>${esc(t)}</span><button class="btn small" data-rsdel="${i}" title="Remove">&times;</button></div>`).join(''));
@@ -163,12 +164,12 @@
   $('rsList').onclick=e=>{
     const n=nowNbo(), cur=curShow(), k=rsKey(cur,n); if(!k) return;
     const c=e.target.closest('[data-rs]'), d=e.target.closest('[data-rsdel]');
-    if(c){ const done=LS(k,{}); done[c.dataset.rs]=c.checked; LSset(k,done); runSheet(n,cur); }
-    if(d){ const t=rsTpl().slice(); t.splice(+d.dataset.rsdel,1); LSset('kur_rs_tpl',t); LSset(k,{}); runSheet(n,cur); }
+    if(c){ const done=LS(k,{}); done[c.dataset.rs]=c.checked; LSset(k,done); runSheet(n,cur); hdQueue(); }
+    if(d){ const t=rsTpl().slice(); t.splice(+d.dataset.rsdel,1); LSset('kur_rs_tpl',t); LSset(k,{}); runSheet(n,cur); hdQueue(); }
   };
-  $('rsAdd').onclick=()=>{ const v=$('rsNew').value.trim(); if(!v) return; LSset('kur_rs_tpl',[...rsTpl(),v.slice(0,60)]); $('rsNew').value=''; runSheet(nowNbo(),curShow()); };
+  $('rsAdd').onclick=()=>{ const v=$('rsNew').value.trim(); if(!v) return; LSset('kur_rs_tpl',[...rsTpl(),v.slice(0,60)]); $('rsNew').value=''; runSheet(nowNbo(),curShow()); hdQueue(); };
   $('rsNew').onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); $('rsAdd').click(); } };
-  $('rsReset').onclick=()=>{ const n=nowNbo(), cur=curShow(), k=rsKey(cur,n); if(k){ LSset(k,{}); runSheet(n,cur); } };
+  $('rsReset').onclick=()=>{ const n=nowNbo(), cur=curShow(), k=rsKey(cur,n); if(k){ LSset(k,{}); runSheet(n,cur); hdQueue(); } };
   (function cleanRs(){ try{ const old=nboDate(-7); Object.keys(localStorage).forEach(k=>{ if(k.startsWith('kur_rs_')&&k!=='kur_rs_tpl'){ const d=k.split('|')[1]||''; if(d&&d<old) localStorage.removeItem(k); } }); }catch(e){} })();
 
   /* today's schedule */
@@ -197,11 +198,12 @@
     if(t!==spSrc){ spSrc=t; if(!spDirty||document.activeElement!==$('spText')){ $('spText').value=t; spDirty=false; } social_links(); }
   }
   function social_links(){ const v=encodeURIComponent($('spText').value); $('spWa').href='https://wa.me/?text='+v; $('spX').href='https://twitter.com/intent/tweet?text='+v; }
-  $('spText').oninput=()=>{ spDirty=true; social_links(); };
+  $('spText').oninput=()=>{ spDirty=true; social_links(); hdQueue(true); };
+  $('spWa').addEventListener('click',()=>hdQueue(true)); $('spX').addEventListener('click',()=>hdQueue(true));
   $('spCopy').onclick=async()=>{
     const t=$('spText').value; let ok=false;
     try{ await navigator.clipboard.writeText(t); ok=true; }catch(e){ try{ $('spText').select(); ok=document.execCommand('copy'); }catch(e2){} }
-    $('spMsg').textContent=ok?'Copied.':'Could not copy, select the text and copy it.'; setTimeout(()=>$('spMsg').textContent='',2500);
+    hdQueue(true); $('spMsg').textContent=ok?'Copied.':'Could not copy, select the text and copy it.'; setTimeout(()=>$('spMsg').textContent='',2500);
   };
 
   /* recent recordings: this computer (not yet uploaded) + website */
@@ -221,6 +223,62 @@
     if(g){ const l=document.createElement('a'); l.href=URL.createObjectURL(blob); l.download=(t.title.replace(/[^\w\- ]+/g,'')||'show')+(blob.type.includes('mp4')?'.m4a':'.webm'); l.click(); return; }
     if(hrUrl) URL.revokeObjectURL(hrUrl); hrUrl=URL.createObjectURL(blob); a.src=hrUrl; a.hidden=false; a.play().catch(()=>{});
   };
+
+
+  /* ---- save host activity to Supabase (admin sees it in Host activity) ---- */
+  const myEmail=()=>{ try{ return String(KUDB.email()||'').toLowerCase(); }catch(e){ return ''; } };
+  let hdT=null, hdCtx=null, hdPost='', hdPostFor='';
+  const hdLoaded={};
+  function hdQueue(withPost){
+    if(!USE_DB||!KUDB.signedIn()||!myEmail()) return;
+    const n=nowNbo(), cur=curShow(); if(!cur) return;
+    const date=occDate(cur,n), key=cur.id+'|'+date;
+    if(hdPostFor!==key){ hdPostFor=key; hdPost=''; }
+    if(withPost) hdPost=$('spText').value;
+    hdCtx={slot:cur,date};
+    clearTimeout(hdT); hdT=setTimeout(hdFlush,3000);
+  }
+  async function hdFlush(){
+    const c=hdCtx; if(!c) return; hdCtx=null;
+    const em=myEmail(), k='kur_rs_'+c.slot.id+'|'+c.date;
+    const row={id:c.slot.id+'|'+c.date+'|'+em, slot_id:c.slot.id, show_date:c.date, show_title:String(c.slot.title||'').slice(0,200),
+      editor_email:em, editor_name:$('hsName').value.trim().slice(0,40), checks:LS(k,{}), items:rsTpl(), post:hdPost.slice(0,600), updated_at:new Date().toISOString()};
+    try{ await KUDB.saveHostActivity(row); }catch(e){ hdCtx=c; clearTimeout(hdT); hdT=setTimeout(hdFlush,20000); }
+  }
+  async function hdRestore(cur,n){
+    const k=rsKey(cur,n), em=myEmail();
+    if(!USE_DB||!em||!KUDB.signedIn()||Date.now()-hdLoaded[k]<30000) return;
+    hdLoaded[k]=Date.now();
+    try{
+      const date=occDate(cur,n), rows=await KUDB.getHostActivity(cur.id+'|'+date+'|'+em), r=rows&&rows[0];
+      hdLoaded[k]=Infinity; if(!r) return;
+      if(Array.isArray(r.items)&&r.items.length&&localStorage.getItem('kur_rs_tpl')===null) LSset('kur_rs_tpl',r.items);
+      if(r.checks&&localStorage.getItem(k)===null) LSset(k,r.checks);
+      if(r.post&&!spDirty){ hdPost=r.post; hdPostFor=cur.id+'|'+date; $('spText').value=r.post; spDirty=true; social_links(); }
+      runSheet(n,cur);
+    }catch(e){}
+  }
+  window.addEventListener('beforeunload',()=>{ if(hdCtx) hdFlush(); });
+
+  /* ---- admin: Host activity tab ---- */
+  async function hostTab(){
+    if(!USE_DB){ $('haList').innerHTML='<p class="hint">Needs the online backend.</p>'; return; }
+    $('haMsg').textContent='Loading...';
+    try{
+      const rows=await KUDB.listHostActivity();
+      $('haMsg').textContent=rows.length+' record'+(rows.length===1?'':'s')+', updated '+new Date().toLocaleTimeString('en-KE',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Nairobi'});
+      $('haList').innerHTML=rows.map(r=>{
+        const items=Array.isArray(r.items)?r.items:[], ck=r.checks||{}, done=items.filter((_,i)=>ck[i]).length;
+        return `<div class="hc-slot" style="display:block;margin-bottom:10px">
+          <div><b>${esc(r.show_title)}</b> <span class="hint">${esc(fmtD(r.show_date))}</span></div>
+          <div class="hint">${esc(r.editor_name||r.editor_email)} (${esc(r.editor_email)}) &middot; last change ${esc(fmtT(r.updated_at))} on ${esc(fmtD(String(r.updated_at).slice(0,10)))}</div>
+          <div style="margin:6px 0"><b>Run sheet: ${done}/${items.length}</b><br>${items.map((t,i)=>(ck[i]?'&#10003; ':'&#9675; ')+esc(t)).join('<br>')||'<span class="hint">No segments.</span>'}</div>
+          ${r.post?`<div style="white-space:pre-wrap;background:var(--panel);border-radius:10px;padding:8px 10px;font-size:13px"><span class="hint">Last social post:</span><br>${esc(r.post)}</div>`:'<div class="hint">No social post used.</div>'}
+        </div>`; }).join('')||'<p class="hint">Nothing yet. Records appear after a host ticks the run sheet or uses the social post.</p>';
+    }catch(err){ $('haMsg').textContent=''; $('haList').innerHTML='<p class="hint">Could not load: '+esc(err.message||err)+' (run supabase/step4-host-activity.sql first).</p>'; }
+  }
+  $('haRefresh').onclick=hostTab;
+  document.querySelector('[data-tab="tHost"]').addEventListener('click',hostTab);
 
   function extras(n,cur,nx){ clockBox(n,cur,nx); queue(n,cur); runSheet(n,cur); schedule(n,cur); social(n,cur,nx); recent(); }
 
