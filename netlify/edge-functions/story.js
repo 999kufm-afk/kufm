@@ -120,10 +120,12 @@ h1{font-size:clamp(28px,5vw,44px);line-height:1.15;margin:14px 0 10px;font-weigh
 .more a{display:flex;flex-direction:column;gap:6px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
 .more a:hover{border-color:var(--accent)}
 .more small{color:var(--muted)}
+@media(max-width:520px){.brand small{display:none}.brand img{width:40px;height:40px}.btn{padding:8px 12px}.nav{padding:8px 12px}}
 footer{text-align:center;color:var(--muted);font-size:13px;padding:30px 20px 50px}
 </style>
 </head><body>
 <header><div class="nav">
+  <a class="btn" id="topBack" href="/#stories" aria-label="Back to stories">&larr; Back</a>
   <a class="brand" href="/"><img src="/logo.png" alt="KU Radio 99.9 FM"><span>KU Radio<small>99.9 FM</small></span></a>
   <a class="btn primary" href="/">&#9654; Listen live</a>
 </div></header>
@@ -150,6 +152,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:30px 20px 50p
 </article>
 <footer>&copy; KU Radio 99.9 FM &middot; Kenyatta University</footer>
 <script>
+document.getElementById("topBack").onclick=function(e){ try{ if(document.referrer && new URL(document.referrer).origin===location.origin && history.length>1){ e.preventDefault(); history.back(); } }catch(x){} };
 document.getElementById("share").onclick=async function(){
   var u=location.href.split("#")[0], t=${JSON.stringify(story.title).replace(/</g, "\\u003c")};
   if(navigator.share){ try{ await navigator.share({title:t,text:t+" | KU Radio 99.9 FM",url:u}); return; }catch(e){ if(e&&e.name==="AbortError") return; } }
