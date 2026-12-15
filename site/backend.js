@@ -57,7 +57,26 @@
   }
   const recToShow = r => ({ id: 'rec-' + r.id, recId: r.id, rec: true, title: r.title, host: r.host || '', desc: r.descr || '', date: r.started_at || r.show_date, url: r.url, duration: r.duration_sec || 0 });
   const updateRecording = (id, f) => rest('recordings?id=eq.' + encodeURIComponent(id), { method: 'PATCH', auth: true, prefer: MIN, body: f });
-  const deleteRecording = id => rest('recordings?id=eq.' + encodeURIComponent(id), { method: 'DELETE', auth: true, prefer: MIN });
+  async function deleteRecording(id) {
+    const q = 'recordings?id=eq.' + encodeURIComponent(id);
+    const row = ((await rest(q + '&select=url', { auth: true })) || [])[0];
+    await rest(q, { method: 'DELETE', auth: true, prefer: MIN });
+    const file = row && String(row.url).split('/object/public/show-audio/')[1];
+    if (file) await fetch(BASE + '/storage/v1/object/show-audio/' + file, { method: 'DELETE', headers: { apikey: ANON, Authorization: 'Bearer ' + await token() } });
+  }
+  /* manual recording from the studio PC: file to Storage, then a row the public site lists */
+  async function publishRecording(blob, t) {
+    const tok = await token(); if (!tok) throw new Error('Not signed in. Please log in again.');
+    const file = t.id + (blob.type.includes('mp4') ? '.m4a' : '.webm');
+    const r = await fetch(BASE + '/storage/v1/object/show-audio/' + file, { method: 'POST', headers: { apikey: ANON, Authorization: 'Bearer ' + tok, 'Content-Type': blob.type }, body: blob });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); if (!/exist|duplicate/i.test(j.message || j.error || '')) throw new Error(j.message || ('Upload failed (' + r.status + ')')); }
+    const start = new Date(t.start);
+    await rest('recordings?on_conflict=id', { method: 'POST', auth: true, prefer: 'resolution=ignore-duplicates,return=minimal', body: {
+      id: 'manual-' + t.id, slot_id: 'manual-' + t.id, show_date: start.toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' }),
+      title: t.title, host: t.host || '', started_at: t.start, ended_at: new Date(start.getTime() + t.duration * 1000).toISOString(),
+      url: BASE + '/storage/v1/object/public/show-audio/' + file, tag: 'manual', size_bytes: blob.size, duration_sec: t.duration, status: 'ready' } });
+  }
+  const listRecordingNow = () => rest('recordings?select=title&status=eq.recording', { auth: true });
   const isStaff = async () => (await rest('rpc/is_staff', { method: 'POST', auth: true, body: {} })) === true;
   const upsertStory = s => rest('stories?on_conflict=id', { method: 'POST', auth: true, prefer: MERGE, body: normStory(s) });
   const deleteStory = id => rest('stories?id=eq.' + encodeURIComponent(id), { method: 'DELETE', auth: true, prefer: MIN });
@@ -131,5 +150,5 @@
     } catch (e) {}
   })();
 
-  window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, setStaffRole, removeStaff, uploadImage, getShowNotes, saveShowNote };
+  window.KUDB = { enabled, signIn, sendCode, verifyCode, signOut, signedIn: () => !!getSess(), email: () => (getSess() || {}).email || '', isStaff, fetchAll, normStory, recToShow, updateRecording, deleteRecording, upsertStory, deleteStory, setContent, addRequest, listRequests, setRequestStatus, myRole, listStaff, addStaff, setStaffRole, removeStaff, uploadImage, getShowNotes, saveShowNote, publishRecording, listRecordingNow };
 })();
