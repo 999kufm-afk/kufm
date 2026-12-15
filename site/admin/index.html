@@ -226,6 +226,7 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
     <button class="btn small" data-tab="tTeam" data-roles="admin,editor">Team</button>
     <button class="btn small" data-tab="tEvents" data-roles="admin,editor">Events</button>
     <button class="btn small" data-tab="tReq" data-roles="admin,host,producer">Requests <span id="rqBadge"></span></button>
+    <button class="btn small" data-tab="tHost" data-roles="admin">Host activity</button>
     <button class="btn small" data-tab="tSettings" data-roles="admin">Social &amp; live video</button>
     <button class="btn small" data-tab="tAccess" data-roles="admin">Staff access</button>
     <button class="btn small" data-tab="tBackup" data-roles="admin">Backup</button>
@@ -381,6 +382,12 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
   <div id="tReq" class="tab" hidden>
     <p class="hint">Listener requests are filed by show. You can read them and mark them as seen or used on air, but they can never be deleted. This list refreshes by itself.</p>
     <div id="rqList"></div>
+  </div>
+
+  <div id="tHost" class="tab" hidden>
+    <p class="hint" style="margin-bottom:10px">What hosts and producers did on their On air dashboard: run sheet progress and the last social post they used. Updates a few seconds after the host changes something.</p>
+    <div class="hc-row"><button class="btn small" type="button" id="haRefresh">Refresh</button><span class="hint" id="haMsg"></span></div>
+    <div id="haList"></div>
   </div>
 
   <div id="tAccess" class="tab" hidden>
