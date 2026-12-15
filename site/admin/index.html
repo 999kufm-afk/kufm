@@ -193,7 +193,7 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
 <!-- Admin -->
 <div class="modal" id="adminModal"><div class="sheet">
   <button class="x" data-close>&times;</button>
-  <h2>Staff dashboard</h2>
+  <h2 id="dashTitle">Staff dashboard</h2>
   <p class="hint" id="syncMsg" style="margin:-6px 0 12px"></p>
   <div class="tabs">
     <button class="btn small on" data-tab="tLive" data-roles="admin,host,producer">On air</button>
@@ -344,7 +344,7 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
   </div>
 
   <div id="tAccess" class="tab" hidden>
-    <p class="hint" style="margin-bottom:10px"><b>Admin</b>: everything. <b>Host</b>: requests, show notes, recording. <b>Producer</b>: same as host, to help run the show. <b>Editor</b>: stories, events and team page. Each person signs in on this page with their email ("Email me a code").</p>
+    <p class="hint" style="margin-bottom:10px">First create their login in Supabase (Authentication, Users, Add user, with a password), then add their email here with a role. They sign in at this page with <b>email + password</b> and see only the dashboard for their role. <b>Admin</b>: everything. <b>Host</b>: requests, show notes, recording. <b>Producer</b>: same as host, to help run the show. <b>Editor</b>: stories, events and team page.</p>
     <form id="accForm" style="max-width:none">
       <div class="two"><label class="f">Email<input id="acEmail" type="email" required placeholder="name@example.com"></label><label class="f">Name<input id="acName" placeholder="Their name"></label></div>
       <label class="f">Role<select id="acRole"><option value="host">Host</option><option value="producer">Producer</option><option value="editor">Editor</option><option value="admin">Admin</option></select></label>
@@ -661,12 +661,13 @@ document.querySelectorAll('[data-close]').forEach(x=>x.onclick=()=>x.closest('.m
 document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{ if(e.target===m) m.classList.remove('on'); }));
 
 /* ---------- admin ---------- */
-let MY_ROLE='admin';
+let MY_ROLE='';
 const ROLE_KEYS={admin:null,editor:['events','team'],host:[],producer:[]};
 const canKey=k=>{ const a=ROLE_KEYS[MY_ROLE]; return a===null||(a||[]).includes(k); };
 const canStories=()=>MY_ROLE==='admin'||MY_ROLE==='editor';
 function applyRole(){
   let first=null;
+  $('dashTitle').textContent={admin:'Admin dashboard',editor:'Editor dashboard',host:'Host dashboard',producer:'Producer dashboard'}[MY_ROLE]||'Staff dashboard';
   document.querySelectorAll('[data-tab][data-roles]').forEach(b=>{ const ok=b.dataset.roles.split(',').includes(MY_ROLE); b.hidden=!ok; if(ok&&!first) first=b; });
   const on=document.querySelector('[data-tab].on:not([hidden])'); if(!on&&first) first.click();
 }
@@ -675,7 +676,9 @@ async function enterAdmin(){
   $('gateNote').textContent='Loading...';
   try{
     if(!(await KUDB.isStaff())){ await KUDB.signOut(); $('gate').hidden=false; $('gateNote').textContent='This account is not on the staff list. Ask the site admin to add your email.'; return; }
-    MY_ROLE=(await KUDB.myRole())||'admin';
+    const role=await KUDB.myRole();
+    if(!['admin','editor','host','producer'].includes(role)){ await KUDB.signOut(); $('gate').hidden=false; $('gateNote').textContent='Your account has no role yet. Ask the site admin to set your role (Host, Producer or Editor) under Staff access.'; return; }
+    MY_ROLE=role;
     await pullAll();
     setSyncMsg('Connected as '+KUDB.email()+' ('+MY_ROLE+'). Changes publish to the live site automatically.');
   }catch(err){ $('gate').hidden=false; $('gateNote').textContent='Could not load: '+(err.message||err); return; }
@@ -1045,7 +1048,7 @@ async function loadAccess(){
   }catch(err){ $('acList').innerHTML='<p class="hint">Could not load: '+esc(err.message||err)+' (run supabase/step1-roles-and-requests.sql first).</p>'; }
 }
 $('accForm').onsubmit=async e=>{ e.preventDefault(); $('acNote').textContent='Adding...';
-  try{ await KUDB.addStaff($('acEmail').value,$('acName').value.trim(),$('acRole').value); $('accForm').reset(); $('acNote').textContent='Added. They can now sign in with "Email me a code".'; loadAccess(); }
+  try{ await KUDB.addStaff($('acEmail').value,$('acName').value.trim(),$('acRole').value); $('accForm').reset(); $('acNote').textContent='Added. They sign in with the email and password you created for them in Supabase.'; loadAccess(); }
   catch(err){ $('acNote').textContent=err.message||'Could not add.'; } };
 $('acList').onchange=async e=>{ const s=e.target.closest('[data-acrole]'); if(!s) return;
   if(s.dataset.acrole.toLowerCase()===KUDB.email().toLowerCase()&&s.value!=='admin'&&!confirm('Change your own role? You may lose access to this tab.')){ loadAccess(); return; }
