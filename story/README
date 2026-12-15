@@ -1,0 +1,1 @@
+Story photos are now uploaded from the staff dashboard (Stories tab) and stored in Supabase Storage. This folder is only used if you want to host photos yourself: put a JPG or PNG here, then paste its full https address into the story image field.
