@@ -222,6 +222,7 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
     <button class="btn small" data-tab="tShows" data-roles="admin">Recorded shows</button>
     <button class="btn small" data-tab="tTime" data-roles="admin">Schedule</button>
     <button class="btn small" data-tab="tNotes" data-roles="admin,host,producer">Show notes</button>
+    <button class="btn small" data-tab="tRunsheet" data-roles="admin">Run sheet</button>
     <button class="btn small" data-tab="tRec" data-roles="admin,host,producer">Recorder</button>
     <button class="btn small" data-tab="tTeam" data-roles="admin,editor">Team</button>
     <button class="btn small" data-tab="tEvents" data-roles="admin,editor">Events</button>
@@ -378,6 +379,14 @@ details p{color:var(--muted);font-size:14px;margin-top:8px}
       <div><button class="btn primary" type="submit">Add event</button></div>
     </form>
     <h3 style="margin:22px 0 4px">Events</h3><div id="evList"></div>
+  </div>
+
+  <div id="tRunsheet" class="tab" hidden>
+    <p class="hint" style="margin-bottom:10px">Write the run sheet for one show. That show's host sees it on their On air dashboard and ticks items off (they cannot change it). If you clear it, the host goes back to their own list.</p>
+    <label class="f">Show<select id="rsaShow"></select></label>
+    <div id="rsaList"></div>
+    <div class="hc-row"><input type="text" id="rsaNew" maxlength="60" placeholder="Add a segment, e.g. Interview with guest"><button class="btn small" type="button" id="rsaAdd">Add</button></div>
+    <div class="hc-row"><button class="btn primary" type="button" id="rsaSave">Save run sheet</button><button class="btn" type="button" id="rsaClear">Clear (host uses own list)</button><span class="hint" id="rsaMsg"></span></div>
   </div>
 
   <div id="tReq" class="tab" hidden>
