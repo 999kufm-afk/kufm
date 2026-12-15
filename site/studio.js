@@ -103,16 +103,127 @@
     const left=cur?(toMin(cur.end)-n.mins+1440)%1440:0;
     $('odNow').innerHTML=(cur?`<b>ON AIR NOW</b> ${esc(cur.title)}${cur.host?' with '+esc(cur.host):''} (${cur.start}-${cur.end}), ${left} min left`:'<b>OFF AIR</b> No scheduled show right now.')+(nx?`<br><span class="hint">Up next: ${esc(nx.slot.title)} at ${nx.slot.start}</span>`:'');
     $('odNotes').innerHTML=noteHtml(liveNote(cur,n))||'<p class="hint">No show notes published.</p>';
-    const key=cur?cur.id+'|'+occDate(cur,n):'';
-    const rq=(data.requests||[]).filter(r=>key?r.slot_id+'|'+r.show_date===key:!r.slot_id&&Date.now()-new Date(r.date)<864e5);
-    $('odReq').innerHTML=rq.map(r=>`<div class="row"><span style="white-space:normal"><b>${esc(r.type)}</b> from ${esc(r.name)}: ${esc(r.msg)}</span><span style="white-space:nowrap">${r.status==='used'?'<span class="hint">used</span>':`<button class="btn small" data-od="${r.id}">Used on air</button>`}</span></div>`).join('')||'<p class="hint">No requests yet.</p>';
+    extras(n,cur,nx);
     $('odServer').textContent=server.length?'Server is also recording: '+server.map(r=>r.title).join(', '):'';
   }
+  /* ---- host extras: clock, queue, run sheet, schedule, social post, recent recordings ---- */
+  const LS=(k,d)=>{ try{ const v=localStorage.getItem(k); return v===null?d:JSON.parse(v); }catch(e){ return d; } };
+  const LSset=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
+  const sig={}; const put=(id,html)=>{ if(sig[id]===html) return; sig[id]=html; $(id).innerHTML=html; };
+  const hhmm=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+  const fmtLeft=s=>{ const m=Math.floor(s/60), r=s%60; return m+':'+String(r).padStart(2,'0'); };
+
+  function clockBox(n,cur,nx){
+    const sec=new Date().getSeconds(), nowS=n.mins*60+sec;
+    $('hcTime').textContent=hhmm(n.mins)+':'+String(sec).padStart(2,'0');
+    const box=$('hcBox'); let msg='', pct=0, warn=false;
+    if(cur){
+      const st=toMin(cur.start), en=toMin(cur.end);
+      const total=(((en-st)+1440)%1440||1440)*60;
+      const left=(((en*60-nowS)%86400)+86400)%86400;
+      pct=Math.max(0,Math.min(100,(total-left)/total*100));
+      warn=left<=300;
+      msg='<b>'+esc(cur.title)+'</b>: '+fmtLeft(left)+' left'+(warn?(left<=60?' - under a minute, wrap up now.':' - 5 minutes to go, prepare to wrap up'+(nx?' and hand over to '+esc(nx.slot.title):'')+'.'):'');
+    }else if(nx){
+      const mins=Math.ceil(nx.delta);
+      msg='Off air. Next: <b>'+esc(nx.slot.title)+'</b> at '+nx.slot.start+(mins<=1440?' (in '+(mins>=60?Math.floor(mins/60)+' h ':'')+mins%60+' min)':'');
+    }else msg='No shows in the schedule.';
+    box.classList.toggle('warn',warn);
+    if($('hcMsg').innerHTML!==msg) $('hcMsg').innerHTML=msg;
+    $('hcBar').style.width=pct+'%';
+  }
+
+  function queue(n,cur){
+    const key=cur?cur.id+'|'+occDate(cur,n):'';
+    const all=(data.requests||[]).filter(r=>key?(r.slot_id+'|'+r.show_date===key):(!r.slot_id&&Date.now()-new Date(r.date)<864e5));
+    const st=r=>r.status||'new';
+    const open=all.filter(r=>st(r)==='new').sort((a,b)=>new Date(a.date)-new Date(b.date));
+    const seen=all.filter(r=>st(r)==='seen').sort((a,b)=>new Date(a.date)-new Date(b.date));
+    const used=all.filter(r=>st(r)==='used').length;
+    $('qCount').textContent=all.length?('('+open.length+' waiting, '+used+' played)'):'';
+    const row=(r,k)=>`<div class="hc-q ${k==='seen'?'seen':''}"><div class="b"><span class="tag">${esc(r.type)}</span><b>${esc(r.name)}</b> <span class="hint">${esc(fmtT(r.date))}</span><br>${esc(r.msg)}</div><div style="white-space:nowrap"><button class="btn small primary" data-qs="${esc(r.id)}" data-to="used">Played</button> ${k==='seen'?'':`<button class="btn small" data-qs="${esc(r.id)}" data-to="seen">Skip</button>`}</div></div>`;
+    put('odReq',(open.map(r=>row(r,'new')).join('')+seen.map(r=>row(r,'seen')).join(''))||'<p class="hint">Queue is empty.</p>');
+  }
   $('odReq').onclick=async e=>{
-    const b=e.target.closest('[data-od]'), r=b&&data.requests.find(x=>x.id===b.dataset.od); if(!r) return;
-    const old=r.status; r.status='used'; dash();
-    try{ if(USE_DB) await KUDB.setRequestStatus(r.id,'used'); else save(); }catch(err){ r.status=old; dash(); alert('Could not update: '+(err.message||err)); }
+    const b=e.target.closest('[data-qs]'), r=b&&(data.requests||[]).find(x=>x.id===b.dataset.qs); if(!r) return;
+    const old=r.status, to=b.dataset.to; r.status=to; dash();
+    try{ if(USE_DB) await KUDB.setRequestStatus(r.id,to); else save(); }catch(err){ r.status=old; dash(); alert('Could not update: '+(err.message||err)); }
   };
+
+  /* run sheet */
+  const RS_DEF=['Intro and greetings','Weather and time check','News / headlines','Ad break','Shoutouts and requests','Outro and handover'];
+  const rsTpl=()=>{ const t=LS('kur_rs_tpl',null); return Array.isArray(t)&&t.length?t:RS_DEF; };
+  const rsKey=(cur,n)=>cur?'kur_rs_'+cur.id+'|'+occDate(cur,n):'';
+  function runSheet(n,cur){
+    const k=rsKey(cur,n);
+    if(!cur){ put('rsList','<p class="hint">The run sheet appears when a show is on air.</p>'); return; }
+    const done=LS(k,{});
+    put('rsList',rsTpl().map((t,i)=>`<div class="hc-chk ${done[i]?'done':''}"><input type="checkbox" data-rs="${i}" ${done[i]?'checked':''}><span>${esc(t)}</span><button class="btn small" data-rsdel="${i}" title="Remove">&times;</button></div>`).join(''));
+  }
+  $('rsList').onclick=e=>{
+    const n=nowNbo(), cur=curShow(), k=rsKey(cur,n); if(!k) return;
+    const c=e.target.closest('[data-rs]'), d=e.target.closest('[data-rsdel]');
+    if(c){ const done=LS(k,{}); done[c.dataset.rs]=c.checked; LSset(k,done); runSheet(n,cur); }
+    if(d){ const t=rsTpl().slice(); t.splice(+d.dataset.rsdel,1); LSset('kur_rs_tpl',t); LSset(k,{}); runSheet(n,cur); }
+  };
+  $('rsAdd').onclick=()=>{ const v=$('rsNew').value.trim(); if(!v) return; LSset('kur_rs_tpl',[...rsTpl(),v.slice(0,60)]); $('rsNew').value=''; runSheet(nowNbo(),curShow()); };
+  $('rsNew').onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); $('rsAdd').click(); } };
+  $('rsReset').onclick=()=>{ const n=nowNbo(), cur=curShow(), k=rsKey(cur,n); if(k){ LSset(k,{}); runSheet(n,cur); } };
+  (function cleanRs(){ try{ const old=nboDate(-7); Object.keys(localStorage).forEach(k=>{ if(k.startsWith('kur_rs_')&&k!=='kur_rs_tpl'){ const d=k.split('|')[1]||''; if(d&&d<old) localStorage.removeItem(k); } }); }catch(e){} })();
+
+  /* today's schedule */
+  $('hsMine').checked=!!LS('kur_mine',false); $('hsName').value=LS('kur_hostname','');
+  $('hsMine').onchange=()=>{ LSset('kur_mine',$('hsMine').checked); dash(); };
+  $('hsName').oninput=()=>{ LSset('kur_hostname',$('hsName').value.trim()); dash(); };
+  function schedule(n,cur){
+    const mine=$('hsMine').checked, nm=$('hsName').value.trim().toLowerCase();
+    let list=(data.slots||[]).filter(x=>x.start&&x.end&&((x.days||[]).includes(n.day)||slotActive(x,n))).sort((a,b)=>toMin(a.start)-toMin(b.start));
+    if(mine&&nm) list=list.filter(x=>String(x.host||'').toLowerCase().includes(nm));
+    put('hsList',list.map(x=>{ const on=cur&&cur.id===x.id, past=!on&&toMin(x.end)<=n.mins&&toMin(x.end)>toMin(x.start);
+      return `<div class="hc-slot ${on?'on':''} ${past?'past':''}"><span class="tm">${x.start} - ${x.end}</span><span style="flex:1;min-width:0"><b>${esc(x.title)}</b>${x.host?' <span class="hint">with '+esc(x.host)+'</span>':''}</span>${on?'<b style="color:#d62b2b;font-size:12px">ON AIR</b>':x.type==='rec'?'<span class="hint">recorded</span>':''}</div>`; }).join('')||'<p class="hint">'+(mine&&nm?'None of today\'s shows match that name.':'Nothing scheduled today.')+'</p>');
+  }
+
+  /* quick social post */
+  let spSrc='', spDirty=false;
+  const siteUrl=()=>{ try{ return new URL('../',location.href).href; }catch(e){ return ''; } };
+  function social(n,cur,nx){
+    const note=cur?liveNote(cur,n):null;
+    let t;
+    if(cur){
+      t='ON AIR NOW on KU Radio 99.9 FM: '+cur.title+(cur.host?' with '+cur.host:'')+'.'+(note&&note.topic?'\nToday: '+note.topic:'')+(note&&note.guests?'\nIn the studio: '+note.guests:'')+'\nListen live: '+siteUrl();
+    }else if(nx){
+      t='Coming up on KU Radio 99.9 FM at '+nx.slot.start+': '+nx.slot.title+(nx.slot.host?' with '+nx.slot.host:'')+'.\nListen live: '+siteUrl();
+    }else t='KU Radio 99.9 FM. Listen live: '+siteUrl();
+    if(t!==spSrc){ spSrc=t; if(!spDirty||document.activeElement!==$('spText')){ $('spText').value=t; spDirty=false; } social_links(); }
+  }
+  function social_links(){ const v=encodeURIComponent($('spText').value); $('spWa').href='https://wa.me/?text='+v; $('spX').href='https://twitter.com/intent/tweet?text='+v; }
+  $('spText').oninput=()=>{ spDirty=true; social_links(); };
+  $('spCopy').onclick=async()=>{
+    const t=$('spText').value; let ok=false;
+    try{ await navigator.clipboard.writeText(t); ok=true; }catch(e){ try{ $('spText').select(); ok=document.execCommand('copy'); }catch(e2){} }
+    $('spMsg').textContent=ok?'Copied.':'Could not copy, select the text and copy it.'; setTimeout(()=>$('spMsg').textContent='',2500);
+  };
+
+  /* recent recordings: this computer (not yet uploaded) + website */
+  let hrUrl='';
+  function recent(){
+    const local=takes().filter(t=>!t.uploaded).map(t=>({src:'local',id:t.id,title:t.title,date:t.start,dur:t.duration}));
+    const web=(data.shows||[]).filter(s=>s.rec&&safeUrl(s.url)).map(s=>({src:'web',id:s.id,title:s.title,date:s.date,dur:s.duration,url:s.url}));
+    const all=[...local,...web].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,6);
+    put('hrList',all.map(r=>`<div class="hc-slot"><span style="flex:1;min-width:0"><b>${esc(r.title)}</b><br><span class="hint">${esc(fmtD(r.date))} ${esc(fmtT(r.date))}${r.dur?', '+clock(r.dur):''} &middot; ${r.src==='local'?'on this computer':'on the website'}</span></span><button class="btn small primary" data-hrp="${esc(r.id)}" data-src="${r.src}">Play</button> ${r.src==='local'?`<button class="btn small" data-hrg="${esc(r.id)}">Download</button>`:`<a class="btn small" href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener" download>Download</a>`}</div>`).join('')||'<p class="hint">No recordings yet.</p>');
+  }
+  $('hrList').onclick=async e=>{
+    const p=e.target.closest('[data-hrp]'), g=e.target.closest('[data-hrg]'); if(!p&&!g) return;
+    const id=(p||g).dataset.hrp||(g&&g.dataset.hrg), a=$('hrAudio');
+    if(p&&p.dataset.src==='web'){ const s=(data.shows||[]).find(x=>x.id===id); if(!s) return; a.src=safeUrl(s.url); a.hidden=false; a.play().catch(()=>{}); return; }
+    const t=takes().find(x=>x.id===id); if(!t) return;
+    const blob=await getFile(t.fileKey); if(!blob){ say('The file is no longer in this browser.'); return; }
+    if(g){ const l=document.createElement('a'); l.href=URL.createObjectURL(blob); l.download=(t.title.replace(/[^\w\- ]+/g,'')||'show')+(blob.type.includes('mp4')?'.m4a':'.webm'); l.click(); return; }
+    if(hrUrl) URL.revokeObjectURL(hrUrl); hrUrl=URL.createObjectURL(blob); a.src=hrUrl; a.hidden=false; a.play().catch(()=>{});
+  };
+
+  function extras(n,cur,nx){ clockBox(n,cur,nx); queue(n,cur); runSheet(n,cur); schedule(n,cur); social(n,cur,nx); recent(); }
+
   const visible=()=>$('adminModal').classList.contains('on')&&!$('tLive').hidden;
   async function poll(){
     if(!visible()) return;
