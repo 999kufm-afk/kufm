@@ -611,7 +611,7 @@ function renderStories(){
   $('storyGrid').innerHTML = list.length ? list.map(s=>{
     const img = safeUrl(s.image) ? `style="background-image:url('${esc(s.image)}')"` : '';
     const snip = esc(s.body.replace(/\s+/g,' ').slice(0,110))+(s.body.length>110?'...':'');
-    return `<a class="card" href="#story=${encodeURIComponent(s.id)}" data-story="${s.id}"><div class="img" ${img}></div><div class="body"><span class="pill">${esc(s.category)}</span><h3>${esc(s.title)}</h3><p>${snip}</p><span class="meta">${esc(s.author||'KU Radio')} &middot; ${fmtDate(s.date)}</span></div></a>`;
+    return `<a class="card" href="${storyLink(s.id)}" data-story="${s.id}"><div class="img" ${img}></div><div class="body"><span class="pill">${esc(s.category)}</span><h3>${esc(s.title)}</h3><p>${snip}</p><span class="meta">${esc(s.author||'KU Radio')} &middot; ${fmtDate(s.date)}</span></div></a>`;
   }).join('') : '<div class="empty">'+(storiesReady?'No stories yet.':'Loading stories...')+'</div>';
 }
 (function(){
@@ -641,7 +641,9 @@ function openStory(id,updateUrl){
   return true;
 }
 $('storyGrid').onclick=e=>{
-  const a=e.target.closest('[data-story]'); if(!a) return; e.preventDefault();
+  const a=e.target.closest('[data-story]'); if(!a) return;
+  if(/^https?:$/.test(location.protocol)) return; /* hosted: follow the link to the full story page */
+  e.preventDefault();
   openStory(a.dataset.story,true);
 };
 /* open a story straight from a shared link: yoursite/#story=ID */

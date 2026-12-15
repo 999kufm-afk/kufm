@@ -1,6 +1,6 @@
-// Serves /story/<id> with Open Graph tags so WhatsApp, Facebook, X, Telegram etc.
-// show the story title, a short description and the story photo.
-// People who open the link are sent straight to the story on the main page.
+// Serves every story as its own full page at /story/<id>/ (no # in the link).
+// The page carries Open Graph tags, so WhatsApp, Facebook, X and Telegram show the
+// story title, a short description and the story photo when the link is shared.
 // Story data comes from Supabase. The URL and anon key are read from the Netlify
 // environment (SUPABASE_URL, SUPABASE_ANON_KEY) or, if not set, from site/config.js.
 export const config = { path: "/story/*" };
@@ -20,6 +20,8 @@ async function supabaseCfg(origin) {
   return { url: url.replace(/\/+$/, ""), key };
 }
 
+const fmtDate = (d) => { try { return new Date(d).toLocaleDateString("en-KE", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Nairobi" }); } catch (e) { return ""; } };
+
 export default async (request) => {
   const url = new URL(request.url);
   const origin = url.origin;
@@ -27,15 +29,20 @@ export default async (request) => {
   try { id = decodeURIComponent(url.pathname.split("/")[2] || ""); } catch (e) {}
   if (!/^[\w-]{1,64}$/.test(id)) return Response.redirect(origin + "/", 302);
 
-  let story = null;
+  let story = null, more = [];
   try {
     const { url: sb, key } = await supabaseCfg(origin);
     if (sb && key) {
-      const r = await fetch(`${sb}/rest/v1/stories?id=eq.${encodeURIComponent(id)}&select=id,title,body,image&limit=1`, { headers: { apikey: key, Authorization: "Bearer " + key } });
-      if (r.ok) story = (await r.json())[0] || null;
+      const h = { apikey: key, Authorization: "Bearer " + key };
+      const [r1, r2] = await Promise.all([
+        fetch(`${sb}/rest/v1/stories?id=eq.${encodeURIComponent(id)}&select=id,title,category,author,image,body,date&limit=1`, { headers: h }),
+        fetch(`${sb}/rest/v1/stories?id=neq.${encodeURIComponent(id)}&select=id,title,category,date&order=date.desc&limit=4`, { headers: h }),
+      ]);
+      if (r1.ok) story = (await r1.json())[0] || null;
+      if (r2.ok) more = await r2.json();
     } else {
       const r = await fetch(origin + "/site-data.json", { headers: { "cache-control": "no-cache" } });
-      if (r.ok) { const d = await r.json(); story = (d.stories || []).find((x) => x.id === id) || null; }
+      if (r.ok) { const d = await r.json(); const all = d.stories || []; story = all.find((x) => x.id === id) || null; more = all.filter((x) => x.id !== id).slice(0, 4); }
     }
   } catch (e) {}
 
@@ -48,9 +55,13 @@ export default async (request) => {
   const img = String(story.image || "").trim();
   if (/^https:\/\//i.test(img)) image = img;
   else if (/^\/[^/]/.test(img)) image = origin + img;
+  const hasPhoto = /^https:\/\//i.test(img);
+  const canonical = origin + "/story/" + encodeURIComponent(id) + "/";
 
-  const canonical = origin + "/story/" + encodeURIComponent(id);
-  const target = origin + "/#story=" + encodeURIComponent(id);
+  const paras = String(story.body || "").trim().split(/\n\s*\n/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+  const moreHtml = more.length
+    ? `<h2 class="mh">More stories</h2><div class="more">${more.map((m) => `<a href="/story/${encodeURIComponent(m.id)}/"><span class="pill">${esc(m.category || "News")}</span><b>${esc(m.title)}</b><small>${esc(fmtDate(m.date))}</small></a>`).join("")}</div>`
+    : "";
 
   const html = `<!doctype html>
 <html lang="en"><head>
@@ -59,6 +70,7 @@ export default async (request) => {
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${esc(canonical)}">
+<link rel="icon" href="/og-default.png">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="${siteName}">
 <meta property="og:title" content="${esc(story.title)}">
@@ -69,9 +81,60 @@ export default async (request) => {
 <meta name="twitter:title" content="${esc(story.title)}">
 <meta name="twitter:description" content="${esc(desc)}">
 <meta name="twitter:image" content="${esc(image)}">
-<meta http-equiv="refresh" content="0;url=${esc(target)}">
-<script>location.replace(${JSON.stringify(target).replace(/</g, "\\u003c")});</script>
-</head><body><p>Opening story… <a href="${esc(target)}">Tap here if nothing happens</a>.</p></body></html>`;
+<style>
+:root{--bg:#fff;--panel:#f5f6fb;--text:#14172a;--muted:#5d6580;--accent:#f2b705;--accent2:#c98a00;--line:#e1e4ee}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.7}
+a{color:inherit;text-decoration:none}
+header{position:sticky;top:0;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);z-index:5}
+.nav{max-width:860px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;line-height:1.15}
+.brand img{width:38px;height:38px;border-radius:50%}
+.brand small{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent2);font-weight:600}
+.btn{display:inline-block;padding:9px 18px;border-radius:999px;font-weight:700;font-size:14px;border:1px solid var(--line);background:#fff;color:var(--text);cursor:pointer;font-family:inherit}
+.btn.primary{background:var(--accent);border-color:var(--accent)}
+article{max-width:760px;margin:0 auto;padding:32px 20px 24px}
+.pill{display:inline-block;padding:3px 12px;border-radius:999px;background:rgba(242,183,5,.22);color:#8a5a00;font-weight:700;font-size:12px}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.15;margin:14px 0 10px;font-weight:900}
+.meta{color:var(--muted);font-size:14px;margin-bottom:22px}
+.photo{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:16px;margin-bottom:24px;background:var(--panel)}
+.body p{font-size:18px;margin-bottom:1.1em}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:28px 0;padding-top:20px;border-top:1px solid var(--line)}
+.hint{color:var(--muted);font-size:13px}
+.mh{font-size:20px;margin:34px 0 12px}
+.more{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.more a{display:flex;flex-direction:column;gap:6px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.more a:hover{border-color:var(--accent)}
+.more small{color:var(--muted)}
+footer{text-align:center;color:var(--muted);font-size:13px;padding:30px 20px 50px}
+</style>
+</head><body>
+<header><div class="nav">
+  <a class="brand" href="/"><img src="/og-default.png" alt=""><span>KU Radio<small>99.9 FM</small></span></a>
+  <a class="btn primary" href="/">&#9654; Listen live</a>
+</div></header>
+<article>
+  <span class="pill">${esc(story.category || "News")}</span>
+  <h1>${esc(story.title)}</h1>
+  <div class="meta">${esc(story.author || "KU Radio")} &middot; ${esc(fmtDate(story.date))}</div>
+  ${hasPhoto ? `<img class="photo" src="${esc(img)}" alt="">` : ""}
+  <div class="body">${paras}</div>
+  <div class="actions">
+    <button class="btn primary" id="share" type="button">Share this story</button>
+    <a class="btn" href="/">&larr; All stories</a>
+    <span class="hint" id="note"></span>
+  </div>
+  ${moreHtml}
+</article>
+<footer>&copy; KU Radio 99.9 FM &middot; Kenyatta University</footer>
+<script>
+document.getElementById("share").onclick=async function(){
+  var u=location.href.split("#")[0], t=${JSON.stringify(story.title).replace(/</g, "\\u003c")};
+  if(navigator.share){ try{ await navigator.share({title:t,text:t+" | KU Radio 99.9 FM",url:u}); return; }catch(e){ if(e&&e.name==="AbortError") return; } }
+  try{ await navigator.clipboard.writeText(u); document.getElementById("note").textContent="Link copied"; }catch(e){ window.prompt("Copy this link:",u); }
+};
+</script>
+</body></html>`;
 
   return new Response(html, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=0, must-revalidate" },
