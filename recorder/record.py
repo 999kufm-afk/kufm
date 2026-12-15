@@ -166,9 +166,15 @@ def record(slot, d, start, end, now):
 
 def cleanup(now):
     cutoff = (now - timedelta(days=KEEP_DAYS)).isoformat()
-    st, rows = api('GET', 'recordings?select=id,tag&created_at=lt.' + urllib.parse.quote(cutoff), SERVICE)
+    st, rows = api('GET', 'recordings?select=id,tag,url&created_at=lt.' + urllib.parse.quote(cutoff), SERVICE)
     for r in (rows if isinstance(rows, list) else []):
         log('Removing old recording', r['id'])
+        audio = (r.get('url') or '').partition('/object/public/show-audio/')[2]
+        if audio and not SKIP_UPLOAD:             # manual upload: free the storage space too
+            req = urllib.request.Request(SB + '/storage/v1/object/show-audio/' + audio, method='DELETE',
+                                         headers={'apikey': SERVICE, 'Authorization': 'Bearer ' + SERVICE})
+            try: urllib.request.urlopen(req, timeout=30).close()
+            except urllib.error.URLError as e: log('Could not delete audio file', e); continue
         if r.get('tag') and not SKIP_UPLOAD:
             subprocess.run(['gh', 'release', 'delete', r['tag'], '--cleanup-tag', '-y', '--repo', REPO], capture_output=True)
         api('DELETE', 'recordings?id=eq.' + urllib.parse.quote(r['id']), SERVICE, prefer='return=minimal')
